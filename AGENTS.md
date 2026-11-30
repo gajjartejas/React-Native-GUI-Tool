@@ -5,8 +5,9 @@ Keep IDE entry points as references to this file, without duplicating its rules.
 
 ## Project and scope
 
-- Native macOS Swift/AppKit tool for React Native projects. Xcode project, target,
-  and scheme: `ReactNativeGUITools`; Swift 5 mode; macOS 13.0 minimum.
+- Native macOS SwiftUI + AppKit-adapter tool for React Native projects. Xcode project,
+  scheme: `ReactNativeGUITools` (targets `ReactNativeGUITools` and `ReactNativeGUIToolsUITests`);
+  Swift 5 mode; macOS 13.0 minimum.
 - Inspect Git status; preserve unrelated work and the current branch. No incidental
   dependencies, migrations, renames, or project-wide formatting.
 - Review/triage does not authorize fixes. Honor report-only requests. Commit, push,
@@ -17,11 +18,12 @@ Keep IDE entry points as references to this file, without duplicating its rules.
 - `ReactNativeGUITools/Modal/` is Model (keep that existing spelling): domain data,
   validation, parsing, persistence, ordering, and command policies. Foundation-only;
   no UI ownership. Existing managers own shared project/settings state.
-- `View/`, storyboards, XIBs, and assets render supplied state and forward intent.
+- `View/SwiftUI/` and `View/` render supplied state and forward intent.
   No manager access, filesystem/network/process work, or business decisions in views.
-- `Controller/` handles AppKit lifecycle, input, model calls, presentation, and UI
-  delegates. `Utils/` and `Extensions/` provide focused reusable platform adapters.
-  AppDelegate only handles lifecycle/wiring.
+- `Controller/` handles SwiftUI `ObservableObject` state coordination, window routing,
+  input, model calls, and presentation. `Utils/` and `Extensions/` provide focused
+  reusable platform adapters. `ReactNativeGUIToolsApp` and `AppDelegate` only handle
+  lifecycle/wiring.
 - No competing architecture. Legacy violations are debt, not examples to copy.
   Report broader scope if compliance requires expanding the requested change.
 - Preserve storage keys/IDs, resource connections, target membership, and deployment

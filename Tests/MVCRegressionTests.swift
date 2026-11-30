@@ -170,18 +170,19 @@ private struct MVCRegressionTests {
         try verifyActions(in: emptyMenu, target: controller)
         print("PASS: menu rendering, action targets, refresh, and delegated intent")
 
-        let cell = ProjectListCellView(frame: .zero)
-        cell.projectLogoView = NSView()
-        cell.projectLogoLable = NSTextField()
-        cell.projectNameLable = NSTextField()
-        cell.projectPathLable = NSTextField()
-        cell.projectVersion = NSTextField()
-        cell.projectVersionLable = NSView()
-        cell.configureUI(withNode: project, atRow: 0, isProjectAvailable: false)
-        try expect(cell.projectLogoLable.stringValue == "?" && cell.projectNameLable.textColor == .red, "Cell ignored supplied unavailable state")
-        cell.configureUI(withNode: project, atRow: 0, isProjectAvailable: true)
-        try expect(cell.projectLogoLable.stringValue != "?" && cell.projectNameLable.textColor == .labelColor, "Cell did not render supplied available state")
-        print("PASS: cell renders controller-supplied availability")
+        try MainActor.assumeIsolated {
+            let missingFolder = directory.appendingPathComponent("missing-project")
+            let missingProject = ProjectInfo(id: "missing-id", path: missingFolder.path)
+            missingProject.name = "MissingApp"
+            manager.append(contentsOf: [missingProject])
+            let library = ProjectLibraryController()
+            let missingItem = library.items.first { $0.id == "missing-id" }
+            let availableItem = library.items.first { $0.id == project.id }
+            try expect(missingItem?.isAvailable == false && missingItem?.monogram == "?", "Library controller ignored unavailable project state")
+            try expect(availableItem?.isAvailable == true && availableItem?.monogram != "?", "Library controller did not render available project state")
+            manager.remove(id: "missing-id")
+            print("PASS: library controller renders authoritative availability")
+        }
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }

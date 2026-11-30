@@ -36,8 +36,12 @@ def run_checks(executable, environment):
         raise SystemExit("Valid fixture manifest produced a false missing-dependencies error")
 
 
-# Exclude the application entry point; this runner never starts the app lifecycle.
-sources = sorted(str(source) for source in APP.rglob("*.swift") if source.name != "AppDelegate.swift")
+# Exclude application entry points; this runner never starts the app lifecycle.
+sources = sorted(
+    str(source)
+    for source in APP.rglob("*.swift")
+    if source.name not in ("AppDelegate.swift", "ReactNativeGUIToolsApp.swift")
+)
 with tempfile.TemporaryDirectory(prefix="rngui-mvc-tests-") as directory:
     app = Path(directory) / "Verification.app"
     if issues:

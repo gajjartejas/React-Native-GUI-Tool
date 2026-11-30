@@ -13,6 +13,8 @@ class ProjectListStatusBarMenuController: NSObject {
     let projectListMenu = ProjectListMenuController()
     let searchView = StatusMenuSearchView()
     var projectInfos: [ProjectInfo]!
+    var onShowMainWindow: (() -> Void)?
+    var onOpenSettings: (() -> Void)?
 
     override private init() {
         super.init()
@@ -111,11 +113,13 @@ class ProjectListStatusBarMenuController: NSObject {
     }
 
     @objc func showUIAction(_ sender: NSMenuItem) {
-        let allWC = NSWindowController.getAllControllers()
-        if let window = allWC.first?.window {
-            window.makeKeyAndOrderFront(self)
+        if let onShowMainWindow = onShowMainWindow {
+            onShowMainWindow()
+        } else {
+            Task { @MainActor in
+                AppWindowRouter.shared.showLibraryWindow()
+            }
         }
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func quitUIAction(_ sender: NSMenuItem) {
@@ -133,18 +137,13 @@ class ProjectListStatusBarMenuController: NSObject {
     }
 
     @objc func settingsAction(_ sender: NSMenuItem) {
-        let allControllers = NSWindowController.getAllControllers()
-        if let foundController = allControllers.compactMap({ $0 as? MainSettingsWC }).first {
-            foundController.window?.makeKeyAndOrderFront(self)
+        if let onOpenSettings = onOpenSettings {
+            onOpenSettings()
         } else {
-            let storyboard = NSStoryboard(name: "Main", bundle: nil)
-            guard let controller = storyboard.instantiateController(withIdentifier: "MainSettingsWC") as? MainSettingsWC else { return }
-            if let mainWindow = allControllers.first?.window {
-                controller.location = mainWindow.frame
+            Task { @MainActor in
+                AppWindowRouter.shared.showSettings()
             }
-            controller.window?.makeKeyAndOrderFront(self)
         }
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     deinit {

@@ -82,6 +82,27 @@ class ProjectInfoManager {
         publishChanges()
     }
 
+    func project(withID id: String) -> ProjectInfo? {
+        projectInfosAll.first { $0.id == id }
+    }
+
+    @discardableResult
+    func remove(id: String) -> Bool {
+        let before = projectInfosAll.count
+        projectInfosAll.removeAll { $0.id == id }
+        guard projectInfosAll.count != before else { return false }
+        publishChanges()
+        return true
+    }
+
+    @discardableResult
+    func rename(id: String, to proposedName: String) -> Bool {
+        guard let project = project(withID: id) else { return false }
+        guard project.rename(to: proposedName) else { return false }
+        publishChanges()
+        return true
+    }
+
     func append(_ projectInfo: ProjectInfo) {
         append(contentsOf: [projectInfo])
     }

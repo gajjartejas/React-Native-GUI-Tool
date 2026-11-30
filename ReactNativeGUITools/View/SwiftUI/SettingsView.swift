@@ -1,0 +1,298 @@
+//
+//  SettingsView.swift
+//  ReactNativeGUITools
+//
+
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var controller: SettingsController
+
+    var body: some View {
+        VStack(spacing: 0) {
+            tabBar
+            Divider()
+            Group {
+                switch controller.selectedTab {
+                case .general:
+                    GeneralSettingsView(controller: controller)
+                case .locations:
+                    LocationsSettingsView(controller: controller)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if let message = controller.statusMessage {
+                Divider()
+                HStack(spacing: DesignTokens.Spacing.s) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(DesignTokens.Colors.warning)
+                    Text(message)
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    Spacer()
+                    Button("Dismiss") { controller.statusMessage = nil }
+                        .buttonStyle(.plain)
+                        .font(DesignTokens.Typography.captionMedium)
+                }
+                .padding(.horizontal, DesignTokens.Spacing.m)
+                .padding(.vertical, DesignTokens.Spacing.s)
+                .background(DesignTokens.Colors.surfaceMuted)
+            }
+        }
+        .background(DesignTokens.Colors.windowBackground)
+        .tint(DesignTokens.Colors.accent)
+        .frame(minWidth: 520, minHeight: 440)
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: DesignTokens.Spacing.s) {
+            ForEach(SettingsTab.allCases) { tab in
+                let isSelected = controller.selectedTab == tab
+                Button {
+                    controller.selectedTab = tab
+                } label: {
+                    VStack(spacing: DesignTokens.Spacing.xs) {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 16, weight: .medium))
+                        Text(tab.rawValue)
+                            .font(DesignTokens.Typography.captionMedium)
+                    }
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.accent : DesignTokens.Colors.textSecondary)
+                    .padding(.horizontal, DesignTokens.Spacing.m)
+                    .padding(.vertical, DesignTokens.Spacing.s)
+                    .background(isSelected ? DesignTokens.Colors.accentSubtle : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.s))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.tab.\(tab.rawValue.lowercased())")
+            }
+            Spacer()
+        }
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .padding(.vertical, DesignTokens.Spacing.s)
+        .background(DesignTokens.Colors.surface)
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @ObservedObject var controller: SettingsController
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.l) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Text("Startup")
+                        .font(DesignTokens.Typography.sectionTitle)
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    Text("Control whether RnGuiTools opens automatically when you sign in to macOS.")
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                    HStack(spacing: DesignTokens.Spacing.s) {
+                        Toggle(
+                            "Open RnGuiTools at login",
+                            isOn: Binding(
+                                get: { controller.isLoginEnabled },
+                                set: { controller.setLoginEnabled($0) }
+                            )
+                        )
+                        .disabled(controller.isLoginBusy)
+                        .accessibilityIdentifier("settings.loginToggle")
+
+                        if controller.isLoginBusy {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+
+                    HStack(alignment: .top, spacing: DesignTokens.Spacing.s) {
+                        Image(systemName: statusIconName)
+                            .foregroundStyle(statusColor)
+                            .padding(.top, 1)
+                        Text(controller.loginMessage)
+                            .font(DesignTokens.Typography.body)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("settings.loginMessage")
+                    }
+                    .padding(DesignTokens.Spacing.s + DesignTokens.Spacing.xs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(DesignTokens.Colors.surfaceMuted)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.s))
+
+                    Button("Open Login Items Settings…") {
+                        controller.openSystemLoginSettings()
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("settings.openLoginItemsButton")
+                }
+                .padding(DesignTokens.Spacing.m)
+                .background(DesignTokens.Colors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.m))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.m)
+                        .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
+                )
+            }
+            .padding(DesignTokens.Spacing.l)
+        }
+    }
+
+    private var statusIconName: String {
+        switch controller.loginState {
+        case .enabled: return "checkmark.circle.fill"
+        case .approvalRequired: return "exclamationmark.triangle.fill"
+        case .unavailable: return "info.circle.fill"
+        case .disabled: return "minus.circle"
+        }
+    }
+
+    private var statusColor: Color {
+        switch controller.loginState {
+        case .enabled: return DesignTokens.Colors.success
+        case .approvalRequired: return DesignTokens.Colors.warning
+        case .unavailable: return DesignTokens.Colors.info
+        case .disabled: return DesignTokens.Colors.textSecondary
+        }
+    }
+}
+
+private struct LocationsSettingsView: View {
+    @ObservedObject var controller: SettingsController
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                HStack {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.xxs) {
+                        Text("Default Developer Applications")
+                            .font(DesignTokens.Typography.sectionTitle)
+                            .foregroundStyle(DesignTokens.Colors.textPrimary)
+                        Text("Choose which installed tools open from project menus and quick shortcuts.")
+                            .font(DesignTokens.Typography.caption)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        controller.reloadLocations()
+                    } label: {
+                        Label("Rescan", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+
+                ToolLocationRow(
+                    title: "Code Editor",
+                    icon: "chevron.left.forwardslash.chevron.right",
+                    options: controller.codeEditors,
+                    selectedPath: controller.selectedCodeEditorPath,
+                    pickerIdentifier: "settings.codeEditorPicker",
+                    pathIdentifier: "settings.codeEditorPath",
+                    onSelect: { controller.selectCodeEditor(path: $0) },
+                    onReveal: { controller.revealToolInFinder(path: controller.selectedCodeEditorPath) }
+                )
+
+                ToolLocationRow(
+                    title: "Xcode",
+                    icon: "hammer",
+                    options: controller.xcodeVersions,
+                    selectedPath: controller.selectedXcodePath,
+                    pickerIdentifier: "settings.xcodePicker",
+                    pathIdentifier: "settings.xcodePath",
+                    onSelect: { controller.selectXcode(path: $0) },
+                    onReveal: { controller.revealToolInFinder(path: controller.selectedXcodePath) }
+                )
+
+                ToolLocationRow(
+                    title: "Android Studio",
+                    icon: "cpu",
+                    options: controller.androidStudios,
+                    selectedPath: controller.selectedAndroidStudioPath,
+                    pickerIdentifier: "settings.androidStudioPicker",
+                    pathIdentifier: "settings.androidStudioPath",
+                    onSelect: { controller.selectAndroidStudio(path: $0) },
+                    onReveal: { controller.revealToolInFinder(path: controller.selectedAndroidStudioPath) }
+                )
+            }
+            .padding(DesignTokens.Spacing.l)
+        }
+    }
+}
+
+private struct ToolLocationRow: View {
+    let title: String
+    let icon: String
+    let options: [PathVersion]
+    let selectedPath: String
+    let pickerIdentifier: String
+    let pathIdentifier: String
+    let onSelect: (String) -> Void
+    let onReveal: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.s) {
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Image(systemName: icon)
+                    .foregroundStyle(DesignTokens.Colors.accent)
+                    .frame(width: 18)
+                Text(title)
+                    .font(DesignTokens.Typography.itemTitle)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+
+                Spacer()
+
+                if options.isEmpty {
+                    Text("No compatible apps found in /Applications")
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                } else {
+                    Picker(
+                        title,
+                        selection: Binding(
+                            get: { selectedPath },
+                            set: { onSelect($0) }
+                        )
+                    ) {
+                        if selectedPath.isEmpty {
+                            Text("Select \(title)…").tag("")
+                        }
+                        ForEach(options, id: \.path) { option in
+                            Text(option.description).tag(option.path)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 300)
+                    .accessibilityIdentifier(pickerIdentifier)
+                }
+            }
+
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Text(selectedPath.isEmpty ? "Not configured" : selectedPath)
+                    .font(DesignTokens.Typography.captionMono)
+                    .foregroundStyle(selectedPath.isEmpty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier(pathIdentifier)
+
+                Spacer()
+
+                Button("Show in Finder", action: onReveal)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(selectedPath.isEmpty)
+            }
+        }
+        .padding(DesignTokens.Spacing.m)
+        .background(DesignTokens.Colors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.m))
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.m)
+                .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
+        )
+    }
+}

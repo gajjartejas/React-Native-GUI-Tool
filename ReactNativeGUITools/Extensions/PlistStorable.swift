@@ -13,6 +13,9 @@ protocol PlistStorable: Codable {
 
 extension PlistStorable {
     static func plistURL() -> URL? {
+        if let overrideDir = ProcessInfo.processInfo.environment["RNGUI_SUPPORT_DIR"], !overrideDir.isEmpty {
+            return URL(fileURLWithPath: overrideDir).appendingPathComponent(plistFileName)
+        }
         guard let supportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
