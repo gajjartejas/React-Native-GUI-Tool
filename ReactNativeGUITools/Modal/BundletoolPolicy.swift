@@ -1,13 +1,13 @@
 import Foundation
 
 enum BundletoolPolicy {
-    static func operations(project: ProjectInfo) -> [ToolOperation] {
+    static func operations() -> [ToolOperation] {
         let jar = ToolField(id: "jar", label: "bundletool.jar (optional)", kind: .openFile)
         return [
             .init(id: "version", title: "Check bundletool installation / version", fields: [jar]),
             .init(id: "build", title: "Build APKS from AAB", fields: [jar,
                 .init(id: "bundle", label: "Input AAB", kind: .openFile),
-                .init(id: "output", label: "New APKS output", kind: .saveFile, initial: project.path + "/build.apks"),
+                .init(id: "output", label: "New APKS output", kind: .saveFile),
                 .init(id: "mode", label: "APK set mode", kind: .choice(["Default", "Universal"])),
                 .init(id: "keystore", label: "Keystore (blank = debug)", kind: .openFile),
                 .init(id: "alias", label: "Key alias"),
@@ -15,15 +15,15 @@ enum BundletoolPolicy {
                 .init(id: "keypass", label: "Key password (blank = store)", kind: .password)
             ]),
             .init(id: "install", title: "Install APKS on connected device", fields: [jar, .init(id: "apks", label: "APKS archive", kind: .openFile), .init(id: "serial", label: "Device serial (optional)")]),
-            .init(id: "extract", title: "Extract universal APK (requires Universal APKS)", fields: [.init(id: "apks", label: "Universal APKS archive", kind: .openFile), .init(id: "directory", label: "Output directory", initial: project.path + "/universal-apk")])
+            .init(id: "extract", title: "Extract universal APK (requires Universal APKS)", fields: [.init(id: "apks", label: "Universal APKS archive", kind: .openFile), .init(id: "directory", label: "Output directory")])
         ]
     }
-    static func plan(operation: String, values: [String: String], project: ProjectInfo) throws -> ToolPlan {
+    static func plan(operation: String, values: [String: String], workingDirectory: String = NSHomeDirectory()) throws -> ToolPlan {
         if operation == "extract" {
             let archive = try ToolInput.file(values, "apks", extensions: ["apks"])
             let directory = try ToolInput.required(values, "directory")
             guard directory.hasPrefix("/") else { throw ToolInputError(message: "Use an absolute output directory.") }
-            return .init(commands: [.init(executable: "/usr/bin/unzip", arguments: ["-n", archive, "universal.apk", "-d", directory], directory: project.path, newFiles: [URL(fileURLWithPath: directory).appendingPathComponent("universal.apk").path])])
+            return .init(commands: [.init(executable: "/usr/bin/unzip", arguments: ["-n", archive, "universal.apk", "-d", directory], directory: workingDirectory, newFiles: [URL(fileURLWithPath: directory).appendingPathComponent("universal.apk").path])])
         }
         let jar = (values["jar"] ?? "").trimmingCharacters(in: .whitespaces)
         let executable = jar.isEmpty ? "bundletool" : "java"
@@ -54,6 +54,6 @@ enum BundletoolPolicy {
             }
         default: throw ToolInputError(message: "Choose a bundletool operation.")
         }
-        return .init(commands: [.init(executable: executable, arguments: args, directory: project.path, secretFiles: secrets, newFiles: newFiles)])
+        return .init(commands: [.init(executable: executable, arguments: args, directory: workingDirectory, secretFiles: secrets, newFiles: newFiles)])
     }
 }

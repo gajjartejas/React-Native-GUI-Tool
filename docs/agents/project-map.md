@@ -16,6 +16,7 @@ before editing; update affected entries when moving ownership or files.
 | Project windows/navigation | `Controller/ToolsOutlineWC.swift`, `Controller/ProjectWorkspaceController.swift` | `View/SwiftUI/ProjectWorkspaceView.swift` |
 | System diagnostics | `Controller/SystemDiagnosticsController.swift`, `View/SwiftUI/SystemInfoSwiftUIView.swift` | `Modal/SystemDiagnostics.swift`, `Utils/SystemDiagnosticsScanner.swift` |
 | Project inspector | `Controller/ProjectInfoController.swift`, `View/SwiftUI/ProjectInfoSwiftUIView.swift` | `Modal/ProjectMetadata.swift` |
+| Main window standalone tools | `Controller/AppWindowRouter.swift` | `View/SwiftUI/ProjectLibraryView.swift` (Tools menu and tool view) |
 | Command tools (NPM/Yarn/Build/ADB/Scrcpy/Keytool/Bundletool) | `Controller/ToolSessionController.swift`, `Controller/ToolSessionFactory.swift` | `View/SwiftUI/ToolConsoleSwiftUIView.swift`, `Modal/*ToolPolicy.swift`, `Modal/KeytoolPolicy.swift`, `Modal/BundletoolPolicy.swift`, `Utils/StreamingToolRunner.swift` |
 | Design tokens | `View/SwiftUI/DesignTokens.swift` | `Assets.xcassets/` |
 | Placeholder tools | `View/SwiftUI/ProjectWorkspaceView.swift` (`ToolPlaceholderView`) | `Apk tool`, `FCM Notification`, `Decrypt IAP Receipt` remain unimplemented baseline placeholders |

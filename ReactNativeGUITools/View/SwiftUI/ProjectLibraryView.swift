@@ -6,10 +6,81 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct MainWindowView: View {
+    let library: ProjectLibraryController
+    @ObservedObject var tools: MainToolsController
+
+    var body: some View {
+        if let tool = tools.selectedTool {
+            VStack(spacing: 0) {
+                HStack {
+                    Button {
+                        tools.select(nil)
+                    } label: {
+                        Label("Projects", systemImage: "chevron.left")
+                    }
+                    .accessibilityIdentifier("mainTools.projectsButton")
+
+                    Spacer()
+
+                    Picker("Tool", selection: Binding(
+                        get: { tool },
+                        set: { tools.select($0) }
+                    )) {
+                        ForEach(MainTool.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .fixedSize()
+                    .accessibilityIdentifier("mainTools.toolPicker")
+                }
+                .padding(.horizontal, DesignTokens.Spacing.m)
+                .padding(.vertical, DesignTokens.Spacing.s)
+
+                Divider()
+                toolDetail(tool)
+                    .id(tool)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(DesignTokens.Colors.windowBackground)
+            .tint(DesignTokens.Colors.accent)
+            .frame(minWidth: 480, minHeight: 500)
+        } else {
+            ProjectLibraryView(controller: library, onSelectTool: { tools.select($0) })
+        }
+    }
+
+    @ViewBuilder
+    private func toolDetail(_ tool: MainTool) -> some View {
+        if let session = tools.session(for: tool) {
+            ToolConsoleSwiftUIView(controller: session)
+        } else {
+            switch tool {
+            case .systemInfo:
+                SystemInfoSwiftUIView(controller: tools.diagnostics)
+            case .apktool:
+                ToolPlaceholderView(title: tool.title, symbolName: "doc.zipper",
+                                    description: "APK decompilation and inspection is not available yet.")
+            case .fcmNotification:
+                ToolPlaceholderView(title: tool.title, symbolName: "bell.badge",
+                                    description: "Firebase Cloud Messaging test dispatch is not available yet.")
+            case .iapReceipt:
+                ToolPlaceholderView(title: tool.title, symbolName: "doc.text.magnifyingglass",
+                                    description: "In-App Purchase receipt decoding is not available yet.")
+            case .adb, .scrcpy, .bundletool, .keytool:
+                EmptyView()
+            }
+        }
+    }
+}
+
 struct ProjectLibraryView: View {
     @ObservedObject var controller: ProjectLibraryController
+    var onSelectTool: ((MainTool) -> Void)? = nil
     @State private var isDropTargeted = false
+    @State private var reorder = RowReorderState()
     @FocusState private var isSearchFocused: Bool
+    @FocusState private var isProjectListFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +146,17 @@ struct ProjectLibraryView: View {
             .fixedSize()
             .help("Sort saved projects")
             .accessibilityIdentifier("library.sortMenuButton")
+
+            if let onSelectTool = onSelectTool {
+                Menu("Tools") {
+                    ForEach(MainTool.allCases) { tool in
+                        Button(tool.title) { onSelectTool(tool) }
+                    }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .accessibilityIdentifier("library.toolsMenu")
+            }
 
             Menu {
                 Button {
@@ -182,11 +264,18 @@ struct ProjectLibraryView: View {
                         item: item,
                         isSelected: controller.selectedProjectID == item.id,
                         isRenaming: controller.renamingProjectID == item.id,
+                        onSelect: {
+                            controller.selectedProjectID = item.id
+                            isProjectListFocused = true
+                        },
                         onOpen: { controller.openProject(id: item.id) },
                         onReveal: { controller.performAction(.showInFinder, for: item.id) },
                         onCommitRename: { newName in controller.commitRename(id: item.id, newName: newName) },
                         onCancelRename: { controller.cancelRename() }
                     )
+                    .modifier(ReorderableRow(id: item.id, isEnabled: controller.canReorderProjects, state: $reorder) { target, after in
+                        controller.moveProject(id: item.id, relativeTo: target, after: after)
+                    })
                     .tag(item.id)
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                     .contextMenu {
@@ -200,14 +289,12 @@ struct ProjectLibraryView: View {
                         )
                     }
                 }
-                .onMove { source, destination in
-                    controller.moveProjects(fromOffsets: source, toOffset: destination)
-                }
                 .onInsert(of: [.fileURL]) { index, providers in
                     _ = controller.handleDrop(providers: providers, at: index)
                 }
             }
             .listStyle(.inset)
+            .focused($isProjectListFocused)
             .onDeleteCommand {
                 controller.removeSelectedProject()
             }
@@ -265,12 +352,40 @@ struct ProjectLibraryView: View {
 
             Spacer()
 
-            if controller.selectedProjectID != nil {
-                Button("Open Workspace") {
+            if controller.totalProjectCount > 1 {
+                HStack(spacing: DesignTokens.Spacing.xs) {
+                    Button {
+                        controller.moveSelectedProject(after: false)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                    }
+                    .disabled(!controller.canMoveSelectedProjectUp)
+                    .help("Move selected project up")
+                    .accessibilityLabel("Move selected project up")
+                    .accessibilityIdentifier("library.moveUpButton")
+
+                    Button {
+                        controller.moveSelectedProject(after: true)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                    }
+                    .disabled(!controller.canMoveSelectedProjectDown)
+                    .help("Move selected project down")
+                    .accessibilityLabel("Move selected project down")
+                    .accessibilityIdentifier("library.moveDownButton")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if controller.totalProjectCount > 0 {
+                Button("Open") {
                     controller.openSelectedProject()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+                .disabled(controller.selectedProjectID == nil)
+                .accessibilityLabel("Open selected project workspace")
                 .accessibilityIdentifier("library.openSelectedButton")
             }
         }
@@ -334,10 +449,96 @@ private struct ProjectDropZoneView: View {
     }
 }
 
+struct ListRowActivation: ViewModifier {
+    var isEnabled = true
+    let select: () -> Void
+    let activate: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content.gesture(
+                TapGesture(count: 2)
+                    .onEnded {
+                        select()
+                        activate()
+                    }
+                    .exclusively(before: TapGesture().onEnded { select() })
+            )
+        } else {
+            content
+        }
+    }
+}
+
+struct RowReorderState {
+    struct Target {
+        let id: String
+        let after: Bool
+    }
+
+    var frames: [String: CGRect] = [:]
+    var target: Target?
+
+    func target(at point: CGPoint, excluding source: String) -> Target? {
+        guard let (id, frame) = frames.first(where: { $0.key != source && $0.value.contains(point) }) else { return nil }
+        return Target(id: id, after: point.y >= frame.midY)
+    }
+}
+
+/// Internal reordering uses pointer locations instead of a system pasteboard drop.
+struct ReorderableRow: ViewModifier {
+    let id: String
+    let isEnabled: Bool
+    @Binding var state: RowReorderState
+    let onMove: (String, Bool) -> Void
+
+    @GestureState private var isDragging = false
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .background {
+                    GeometryReader { geometry in
+                        let frame = geometry.frame(in: .global)
+                        Color.clear
+                            .onAppear { state.frames[id] = frame }
+                            .onChange(of: frame) { state.frames[id] = $0 }
+                            .onDisappear { state.frames[id] = nil }
+                    }
+                }
+                .overlay(alignment: state.target?.after == true ? .bottom : .top) {
+                    if state.target?.id == id {
+                        Capsule()
+                            .fill(DesignTokens.Colors.accent)
+                            .frame(height: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                        .updating($isDragging) { _, dragging, _ in dragging = true }
+                        .onChanged { state.target = state.target(at: $0.location, excluding: id) }
+                        .onEnded { value in
+                            if let target = state.target(at: value.location, excluding: id) {
+                                onMove(target.id, target.after)
+                            }
+                            state.target = nil
+                        }
+                )
+                .onChange(of: isDragging) { if !$0 { state.target = nil } }
+        } else {
+            content
+        }
+    }
+}
+
 private struct ProjectRowView: View {
     let item: ProjectLibraryItem
     let isSelected: Bool
     let isRenaming: Bool
+    let onSelect: () -> Void
     let onOpen: () -> Void
     let onReveal: () -> Void
     let onCommitRename: (String) -> Void
@@ -424,11 +625,7 @@ private struct ProjectRowView: View {
         .padding(.vertical, DesignTokens.Spacing.xs)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            if !isRenaming {
-                onOpen()
-            }
-        }
+        .modifier(ListRowActivation(isEnabled: !isRenaming, select: onSelect, activate: onOpen))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("library.row.\(item.id)")
     }

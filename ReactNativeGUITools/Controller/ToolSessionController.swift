@@ -15,6 +15,30 @@ enum ToolRunPhase: Equatable {
     case cancelled
 }
 
+enum ToolSessionScope {
+    case project(
+        operations: (ProjectInfo) throws -> [ToolOperation],
+        plan: (String, [String: String], ProjectInfo) throws -> ToolPlan
+    )
+    case standalone(
+        operations: () throws -> [ToolOperation],
+        plan: (String, [String: String]) throws -> ToolPlan
+    )
+
+    func bind(to project: ProjectInfo?) -> (
+        operations: () throws -> [ToolOperation],
+        plan: (String, [String: String]) throws -> ToolPlan
+    )? {
+        switch self {
+        case let .standalone(operations, plan):
+            return (operations, plan)
+        case let .project(operations, plan):
+            guard let project = project else { return nil }
+            return ({ try operations(project) }, { try plan($0, $1, project) })
+        }
+    }
+}
+
 @MainActor
 final class ToolSessionController: ObservableObject {
     let title: String
@@ -52,8 +76,7 @@ final class ToolSessionController: ObservableObject {
     var openOutputDirectory: (String) -> Bool = { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) }
     var makeRunner: () -> ToolRunning = { StreamingToolRunner() }
 
-    private let operationProvider: (ProjectInfo) throws -> [ToolOperation]
-    private let planBuilder: (String, [String: String], ProjectInfo) throws -> ToolPlan
+    private let scope: ToolSessionScope
     private let readyStatusProvider: () -> String
     private let buttonTitlesProvider: (String) -> (run: String, cancel: String)
     private let onProjectChanged: (() -> Void)?
@@ -66,8 +89,7 @@ final class ToolSessionController: ObservableObject {
     init(
         title: String,
         subtitle: String,
-        operationProvider: @escaping (ProjectInfo) throws -> [ToolOperation],
-        planBuilder: @escaping (String, [String: String], ProjectInfo) throws -> ToolPlan,
+        scope: ToolSessionScope,
         readyStatus: @escaping () -> String = { "Ready. Commands run in the selected project." },
         buttonTitles: @escaping (String) -> (run: String, cancel: String) = { _ in ("Run", "Cancel") },
         onProjectChanged: (() -> Void)? = nil,
@@ -75,8 +97,7 @@ final class ToolSessionController: ObservableObject {
     ) {
         self.title = title
         self.subtitle = subtitle
-        self.operationProvider = operationProvider
-        self.planBuilder = planBuilder
+        self.scope = scope
         self.readyStatusProvider = readyStatus
         self.buttonTitlesProvider = buttonTitles
         self.onProjectChanged = onProjectChanged
@@ -86,7 +107,7 @@ final class ToolSessionController: ObservableObject {
     func reloadOperations() {
         let id = UUID()
         token = id
-        guard let project = projectInfo else {
+        guard let context = scope.bind(to: projectInfo) else {
             operations = []
             activeFields = []
             statusText = "Open a project first."
@@ -94,13 +115,12 @@ final class ToolSessionController: ObservableObject {
             return
         }
 
-        let provider = operationProvider
-        nonisolated(unsafe) let capturedProject = project
+        let provider = context.operations
         statusText = "Loading operations…"
         canRun = false
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let result = Result { try provider(capturedProject) }
+            let result = Result { try provider() }
             DispatchQueue.main.async {
                 guard let self = self, self.token == id else { return }
                 switch result {
@@ -164,13 +184,14 @@ final class ToolSessionController: ObservableObject {
     }
 
     func runOperation() {
-        guard runner == nil, let project = projectInfo, let operation = selectedOperationID else { return }
+        guard runner == nil, canRun, let context = scope.bind(to: projectInfo),
+              let operation = selectedOperationID else { return }
         do {
             var submittedValues: [String: String] = [:]
             for field in activeFields {
                 submittedValues[field.id] = fieldValues[field.id] ?? field.initial
             }
-            let plan = try planBuilder(operation, submittedValues, project)
+            let plan = try context.plan(operation, submittedValues)
             guard !plan.commands.isEmpty else {
                 throw ToolInputError(message: "No commands to run.")
             }

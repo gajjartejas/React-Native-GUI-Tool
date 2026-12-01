@@ -14,7 +14,7 @@ struct ReactNativeGUIToolsApp: App {
 
     var body: some Scene {
         Window("RnGuiTools", id: "library") {
-            ProjectLibraryView(controller: router.libraryController)
+            MainWindowView(library: router.libraryController, tools: router.mainToolsController)
                 .background(
                     LibraryWindowAccessor { window in
                         router.attachLibraryWindow(window)
@@ -27,6 +27,12 @@ struct ReactNativeGUIToolsApp: App {
         .defaultSize(width: 480, height: 560)
         .commands {
             SidebarCommands()
+
+            CommandMenu("Tools") {
+                ForEach(MainTool.allCases) { tool in
+                    Button(tool.title) { router.showTool(tool) }
+                }
+            }
 
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {

@@ -7,10 +7,64 @@ import AppKit
 import Foundation
 import SwiftUI
 
+enum MainTool: String, CaseIterable, Identifiable {
+    case adb, scrcpy, bundletool, keytool, systemInfo, apktool, fcmNotification, iapReceipt
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .adb: return "ADB"
+        case .scrcpy: return "scrcpy"
+        case .bundletool: return "Bundletool"
+        case .keytool: return "Keytool"
+        case .systemInfo: return "System Info"
+        case .apktool: return "APK Tool"
+        case .fcmNotification: return "FCM Notification"
+        case .iapReceipt: return "Decrypt IAP Receipt"
+        }
+    }
+
+    var kind: ToolKind? {
+        switch self {
+        case .adb: return .adb
+        case .scrcpy: return .scrcpy
+        case .bundletool: return .bundletool
+        case .keytool: return .keytool
+        case .systemInfo, .apktool, .fcmNotification, .iapReceipt: return nil
+        }
+    }
+}
+
+@MainActor
+final class MainToolsController: ObservableObject {
+    @Published private(set) var selectedTool: MainTool?
+
+    let diagnostics = SystemDiagnosticsController()
+    private var sessions: [MainTool: ToolSessionController] = [:]
+
+    func session(for tool: MainTool) -> ToolSessionController? {
+        sessions[tool]
+    }
+
+    func select(_ tool: MainTool?) {
+        guard tool != selectedTool else { return }
+        if selectedTool == .systemInfo { diagnostics.cancelActiveScan() }
+        if let tool = tool, sessions[tool] == nil, let kind = tool.kind {
+            let session = kind.makeController()
+            sessions[tool] = session
+            session.reloadOperations()
+        }
+        selectedTool = tool
+        if tool == .systemInfo { diagnostics.scanIfNeeded() }
+    }
+}
+
 @MainActor
 final class AppWindowRouter {
     static let shared = AppWindowRouter()
 
+    let mainToolsController = MainToolsController()
     let libraryController: ProjectLibraryController
     let settingsController: SettingsController
 
@@ -61,6 +115,11 @@ final class AppWindowRouter {
             openSwiftUILibraryWindow?()
         }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showTool(_ tool: MainTool) {
+        mainToolsController.select(tool)
+        showLibraryWindow()
     }
 
     func openWorkspace(for project: ProjectInfo, selectingTab tab: Int? = nil) {

@@ -17,9 +17,9 @@ enum ScrcpyToolPolicy {
             ])
         ]
     }
-    static func plan(operation: String, values: [String: String], project: ProjectInfo, devices: [AdbDevice]) throws -> ToolPlan {
-        if operation == "devices" { return try AdbToolPolicy.plan(operation: "devices", values: values, project: project, devices: devices) }
-        if operation == "version" { return .init(commands: [.init(executable: "scrcpy", arguments: ["--version"], directory: project.path)]) }
+    static func plan(operation: String, values: [String: String], workingDirectory: String = NSHomeDirectory(), devices: [AdbDevice]) throws -> ToolPlan {
+        if operation == "devices" { return try AdbToolPolicy.plan(operation: "devices", values: values, workingDirectory: workingDirectory, devices: devices) }
+        if operation == "version" { return .init(commands: [.init(executable: "scrcpy", arguments: ["--version"], directory: workingDirectory)]) }
         guard operation == "start" else { throw ToolInputError(message: "Select a scrcpy operation.") }
         let device = try AdbToolPolicy.selected(values, devices: devices)
         let size = try ToolInput.required(values, "size")
@@ -29,6 +29,6 @@ enum ScrcpyToolPolicy {
         var args = ["--serial", device.serial, "--max-size", String(number), "--video-bit-rate", bitrate]
         for (key, flag) in [("awake", "--stay-awake"), ("screen-off", "--turn-screen-off"), ("touches", "--show-touches"), ("top", "--always-on-top")] where values[key] == "true" { args.append(flag) }
         if !(values["record"] ?? "").isEmpty { args += ["--record", try ToolInput.file(values, "record", extensions: ["mp4", "mkv"])] }
-        return .init(commands: [.init(executable: "scrcpy", arguments: args, directory: project.path)])
+        return .init(commands: [.init(executable: "scrcpy", arguments: args, directory: workingDirectory)])
     }
 }

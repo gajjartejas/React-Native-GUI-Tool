@@ -171,13 +171,14 @@ final class CustomActionsController: ObservableObject {
         reload()
     }
 
-    func moveScripts(fromOffsets source: IndexSet, toOffset destination: Int) {
-        guard let projectInfo = projectInfo else { return }
-        guard let sourceIndex = source.first else { return }
-        let targetIndex = sourceIndex < destination ? destination - 1 : destination
-        guard projectInfo.moveCustomScript(from: sourceIndex, to: targetIndex) else { return }
-        projectManager.update(with: projectInfo)
+    @discardableResult
+    func moveScript(id: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard let project = projectInfo,
+              project.moveCustomScript(id: id, relativeTo: targetID, after: after) else { return false }
+        projectManager.update(with: project)
         reload()
+        selectedScriptID = id
+        return true
     }
 
     func runScript(id: String) {

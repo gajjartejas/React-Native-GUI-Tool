@@ -1,4 +1,5 @@
 import Cocoa
+import UniformTypeIdentifiers
 
 private struct TestFailure: Error, CustomStringConvertible {
     let description: String
@@ -180,8 +181,109 @@ private struct MVCRegressionTests {
             let availableItem = library.items.first { $0.id == project.id }
             try expect(missingItem?.isAvailable == false && missingItem?.monogram == "?", "Library controller ignored unavailable project state")
             try expect(availableItem?.isAvailable == true && availableItem?.monogram != "?", "Library controller did not render available project state")
+            library.selectedProjectID = project.id
+            try expect(library.moveProject(id: project.id, relativeTo: "missing-id", after: true), "Downward project move was rejected")
+            try expect(library.items.last?.id == project.id, "Dropping at the end did not reorder the list")
+            try expect(library.selectedProjectID == project.id, "Reordering changed selection")
+            try expect(library.moveProject(id: project.id, relativeTo: other.id, after: false), "Upward project move was rejected")
+            try expect(library.items.first?.id == project.id, "Upward move used an incorrect insertion index")
+            try expect(!library.canMoveSelectedProjectUp && library.canMoveSelectedProjectDown, "Move controls were incorrect at the top")
+            library.moveSelectedProject(after: true)
+            try expect(library.items[1].id == project.id && library.selectedProjectID == project.id, "Move Down did not move the selected project one row")
+            library.moveSelectedProject(after: false)
+            try expect(library.items.first?.id == project.id, "Move Up did not move the selected project one row")
+            let savedOrder = manager.get(type: .all).map(\.id)
+            try expect(ProjectInfo.readArrayFromStorage()?.map(\.id) == savedOrder, "Drag order was not persisted")
+            try expect(manager.get(type: .menu).map(\.id) == savedOrder, "Menu order did not follow the project list")
+            try expect(!library.moveProject(id: "stale-id", relativeTo: other.id, after: true), "Removed project was moved")
+            try expect(!library.moveProject(id: project.id, relativeTo: "stale-target", after: false), "Removed target was accepted")
+            library.setSearchQuery("Beta")
+            try expect(!library.canReorderProjects, "Filtered project drag was accepted")
+            try expect(!library.moveProject(id: project.id, relativeTo: other.id, after: true), "Filtered projects were reordered")
+            library.clearSearch()
+            library.beginRename(id: project.id)
+            try expect(!library.canReorderProjects, "Rename field allowed project dragging")
+            library.cancelRename()
+            try expect(manager.get(type: .all).map(\.id) == savedOrder, "Rejected move changed the saved order")
+            print("PASS: project upward/downward order, persistence, selection, and filtered guards")
+            library.beginRename(id: project.id)
+            library.setSearchQuery("MissingApp")
+            try expect(library.renamingProjectID == nil, "Filtering out a row left its rename active")
+            library.commitRename(id: project.id, newName: "Stale draft")
+            try expect(project.name == "Beta", "A discarded rename overwrote the project name")
+            library.clearSearch()
+            library.beginRename(id: "missing-id")
+            manager.remove(id: "missing-id")
+            try expect(library.renamingProjectID == nil && library.canReorderProjects, "Removing the rename target left reordering disabled")
+            manager.append(missingProject)
+            print("PASS: disappearing projects dismiss inline rename and reject stale drafts")
+            let action = try ProjectInfo.CustomMenuScript.validated(name: "Second", script: "echo fixture", id: "drag-action")
+            project.appendCustomScript(action)
+            manager.update(with: project)
+            let actions = CustomActionsController()
+            actions.projectInfo = project
+            try expect(actions.moveScript(id: action.id, relativeTo: "one", after: false), "Custom action move was rejected")
+            try expect(actions.scripts.map(\.id) == [action.id, "one"], "Custom action order did not change")
+            try expect(actions.selectedScriptID == action.id, "Moved custom action was not selected")
+            try expect(ProjectInfo.readArrayFromStorage()?.first(where: { $0.id == project.id })?
+                .customMenuScripts?.map(\.id) == [action.id, "one"], "Custom action order was not persisted")
+            print("PASS: custom-action drop, selection, and persisted order")
+            let firstFolder = directory.appendingPathComponent("First Finder Drop")
+            let secondFolder = directory.appendingPathComponent("Second Finder Drop")
+            for folder in [firstFolder, secondFolder] {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try Data(#"{"dependencies":{"react-native":"0.75.0"}}"#.utf8)
+                    .write(to: folder.appendingPathComponent("package.json"))
+            }
+            let slowProvider = NSItemProvider()
+            slowProvider.registerItem(forTypeIdentifier: UTType.fileURL.identifier) { completion, _, _ in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+                    completion?(firstFolder as NSURL, nil)
+                }
+            }
+            let fastProvider = NSItemProvider(item: secondFolder as NSURL, typeIdentifier: UTType.fileURL.identifier)
+            try expect(library.handleDrop(providers: [slowProvider, fastProvider], at: 0), "Finder drop was rejected")
+            try expect(library.moveProject(id: project.id, relativeTo: "missing-id", after: true), "Could not move the pending drop target")
+            let dropPaths = [firstFolder.path, secondFolder.path, project.path]
+            let dropDeadline = Date().addingTimeInterval(3)
+            while library.items.count < 5 && Date() < dropDeadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+            }
+            try expect(library.items.suffix(3).map(\.path) == dropPaths, "Finder drop lost item order or moved away from its target")
+            print("PASS: asynchronous Finder drop preserves provider order and target identity")
             manager.remove(id: "missing-id")
             print("PASS: library controller renders authoritative availability")
+        }
+        try MainActor.assumeIsolated {
+            let tools = MainToolsController()
+            let standalone: [(MainTool, String, String)] = [
+                (.adb, "devices", "adb"), (.scrcpy, "version", "scrcpy"),
+                (.bundletool, "version", "bundletool"), (.keytool, "version", "keytool")
+            ]
+            for (tool, operation, executable) in standalone {
+                tools.select(tool)
+                guard let session = tools.session(for: tool) else {
+                    throw TestFailure(description: "Missing session for \(tool.title)")
+                }
+                FeatureUIVerification.wait { session.canRun }
+                try expect(session.projectInfo == nil, "\(tool.title) was given a project")
+                let runner = RecordingToolRunner()
+                session.makeRunner = { runner }
+                session.selectOperation(operation)
+                session.runOperation()
+                let command = runner.plans.last?.commands.first
+                try expect(command?.executable == executable && command?.directory == NSHomeDirectory(),
+                           "\(tool.title) could not run without a project")
+                runner.finish()
+                tools.select(nil)
+                tools.select(tool)
+                try expect(tools.session(for: tool) === session, "Reopening \(tool.title) lost the running session")
+            }
+            let workspace = ProjectWorkspaceController(projectInfo: project)
+            try expect(workspace.npmController.projectInfo?.id == project.id &&
+                       workspace.yarnController.projectInfo?.id == project.id &&
+                       workspace.buildController.projectInfo?.id == project.id, "Project tools lost their project context")
+            print("PASS: standalone command sessions launch without projects and project tools remain scoped")
         }
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")

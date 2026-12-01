@@ -31,13 +31,6 @@ struct ProjectWorkspaceView: View {
         }
         .tint(DesignTokens.Colors.accent)
         .frame(minWidth: 720, minHeight: 500)
-        .onReceive(controller.$selectedTab) { tab in
-            if tab == .systemInfo {
-                controller.systemDiagnosticsController.scanIfNeeded()
-            } else {
-                controller.systemDiagnosticsController.cancelActiveScan()
-            }
-        }
     }
 
     @ViewBuilder
@@ -45,43 +38,12 @@ struct ProjectWorkspaceView: View {
         switch controller.selectedTab {
         case .projectInfo:
             ProjectInfoSwiftUIView(controller: controller.projectInfoController)
-        case .systemInfo:
-            SystemInfoSwiftUIView(controller: controller.systemDiagnosticsController)
-                .onAppear {
-                    controller.systemDiagnosticsController.scanIfNeeded()
-                }
         case .npm:
             ToolConsoleSwiftUIView(controller: controller.npmController)
         case .yarn:
             ToolConsoleSwiftUIView(controller: controller.yarnController)
         case .generateBuild:
             ToolConsoleSwiftUIView(controller: controller.buildController)
-        case .adb:
-            ToolConsoleSwiftUIView(controller: controller.adbController)
-        case .scrcpy:
-            ToolConsoleSwiftUIView(controller: controller.scrcpyController)
-        case .apktool:
-            ToolPlaceholderView(
-                title: "APK Tool",
-                symbolName: "doc.zipper",
-                description: "APK decompilation and inspection was a placeholder in the baseline app and has not been implemented yet."
-            )
-        case .bundletool:
-            ToolConsoleSwiftUIView(controller: controller.bundletoolController)
-        case .keytool:
-            ToolConsoleSwiftUIView(controller: controller.keytoolController)
-        case .fcmNotification:
-            ToolPlaceholderView(
-                title: "FCM Notification",
-                symbolName: "bell.badge",
-                description: "Firebase Cloud Messaging test dispatch was a placeholder in the baseline app and has not been implemented yet."
-            )
-        case .iapReceipt:
-            ToolPlaceholderView(
-                title: "Decrypt IAP Receipt",
-                symbolName: "doc.text.magnifyingglass",
-                description: "In-App Purchase receipt decoding was a placeholder in the baseline app and has not been implemented yet."
-            )
         case .customActions:
             CustomActionsView(controller: controller.customActionsController)
         }

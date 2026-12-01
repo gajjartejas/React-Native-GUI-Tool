@@ -7,6 +7,8 @@ import SwiftUI
 
 struct CustomActionsView: View {
     @ObservedObject var controller: CustomActionsController
+    @State private var reorder = RowReorderState()
+    @FocusState private var isActionListFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -137,11 +139,18 @@ struct CustomActionsView: View {
                         .accessibilityIdentifier("customActions.runButton.\(script.id)")
                     }
                     .padding(.vertical, DesignTokens.Spacing.xs)
-                    .tag(script.id)
                     .contentShape(Rectangle())
-                    .onTapGesture(count: 2) {
-                        controller.beginEdit(id: script.id)
-                    }
+                    .modifier(ListRowActivation(
+                        select: {
+                            controller.selectedScriptID = script.id
+                            isActionListFocused = true
+                        },
+                        activate: { controller.beginEdit(id: script.id) }
+                    ))
+                    .modifier(ReorderableRow(id: script.id, isEnabled: controller.scripts.count > 1, state: $reorder) { target, after in
+                        controller.moveScript(id: script.id, relativeTo: target, after: after)
+                    })
+                    .tag(script.id)
                     .contextMenu {
                         Button("Run in Terminal") { controller.runScript(id: script.id) }
                         Button("Edit…") { controller.beginEdit(id: script.id) }
@@ -150,11 +159,9 @@ struct CustomActionsView: View {
                     }
                     .accessibilityIdentifier("customActions.row.\(script.id)")
                 }
-                .onMove { source, destination in
-                    controller.moveScripts(fromOffsets: source, toOffset: destination)
-                }
             }
             .listStyle(.inset)
+            .focused($isActionListFocused)
             .onDeleteCommand {
                 controller.removeSelected()
             }
@@ -231,6 +238,7 @@ struct CustomActionEditorSheet: View {
                 TextField("e.g. Clean Watchman & Start", text: $controller.editorName)
                     .textFieldStyle(.roundedBorder)
                     .focused($focusedField, equals: .name)
+                    .accessibilityLabel("Menu Name")
                     .accessibilityIdentifier("customActionEditor.nameField")
             }
 
@@ -243,6 +251,7 @@ struct CustomActionEditorSheet: View {
                         .textFieldStyle(.roundedBorder)
                         .font(DesignTokens.Typography.bodyMono)
                         .focused($focusedField, equals: .script)
+                        .accessibilityLabel("Shell Command or Script Path")
                         .accessibilityIdentifier("customActionEditor.scriptField")
                     Button("Browse…") {
                         controller.browseScript()
@@ -252,7 +261,7 @@ struct CustomActionEditorSheet: View {
                 }
                 Text("Commands run with PROJECT_ROOT set to the project directory.")
                     .font(DesignTokens.Typography.caption)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
 
             if let error = controller.editorError {
@@ -274,7 +283,7 @@ struct CustomActionEditorSheet: View {
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("customActionEditor.cancelButton")
 
-                Button("OK") {
+                Button(controller.editingScriptID == nil ? "Add Action" : "Save Changes") {
                     if !controller.saveEditor() {
                         if controller.editorName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             focusedField = .name

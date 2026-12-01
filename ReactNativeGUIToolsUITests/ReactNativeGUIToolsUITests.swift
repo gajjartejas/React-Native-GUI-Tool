@@ -112,6 +112,33 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         try data.write(to: plistDir.appendingPathComponent("browser.plist"))
     }
 
+    func testDragProjectsInBothDirections() throws {
+        try seedProjects([
+            (id: "alpha-id", name: "Alpha", path: alphaDir.path, version: "0.76.0"),
+            (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
+        ])
+
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        let rows = window.tableRows
+        let alpha = rows.matching(NSPredicate(format: "value BEGINSWITH %@", "Alpha")).firstMatch
+        let beta = rows.matching(NSPredicate(format: "value BEGINSWITH %@", "Beta")).firstMatch
+        XCTAssertTrue(alpha.waitForExistence(timeout: 8))
+        XCTAssertTrue(beta.exists)
+        XCTAssertLessThan(alpha.frame.midY, beta.frame.midY)
+
+        let start = CGVector(dx: 0.15, dy: 0.4)
+        let lowerHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.7))
+        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.2, thenDragTo: lowerHalf)
+        let movedDown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in alpha.frame.midY > beta.frame.midY }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [movedDown], timeout: 4), .completed)
+
+        let upperHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.3))
+        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.2, thenDragTo: upperHalf)
+        let movedUp = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in alpha.frame.midY < beta.frame.midY }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [movedUp], timeout: 4), .completed)
+    }
+
     func testColdLaunchAndWorkspaceJourneys() throws {
         try seedProjects([
             (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
@@ -218,16 +245,25 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
             XCTAssertTrue(runButton.isEnabled)
         }
 
-        // Keytool password field masking check.
-        alphaWindow.staticTexts["Keytool"].click()
-        let storepassField = alphaWindow.secureTextFields["tool.field.storepass"]
+        // Standalone Keytool lives in the main window and still masks passwords.
+        XCTAssertFalse(alphaWindow.staticTexts["Keytool"].exists)
+        let toolsMenu = libraryWindow.menuButtons["library.toolsMenu"]
+        XCTAssertTrue(toolsMenu.waitForExistence(timeout: 4))
+        toolsMenu.click()
+        app.menuItems["Keytool"].click()
+        let keytoolPicker = libraryWindow.popUpButtons["tool.operationPicker"]
+        XCTAssertTrue(keytoolPicker.waitForExistence(timeout: 4))
+        keytoolPicker.click()
+        app.menuItems["Inspect keystore / list aliases"].click()
+        let storepassField = libraryWindow.secureTextFields["tool.field.storepass"]
         XCTAssertTrue(storepassField.waitForExistence(timeout: 4))
         storepassField.click()
-        storepassField.typeText("super-secret-pass")
-        let consoleText = alphaWindow.scrollViews["tool.consoleOutput"].staticTexts.firstMatch
+        storepassField.typeText("fixture-password")
+        let consoleText = libraryWindow.scrollViews["tool.consoleOutput"].staticTexts.firstMatch
         if consoleText.exists {
-            XCTAssertFalse((consoleText.value as? String ?? "").contains("super-secret-pass"))
+            XCTAssertFalse((consoleText.value as? String ?? "").contains("fixture-password"))
         }
+        libraryWindow.buttons["mainTools.projectsButton"].click()
 
         // Journey 5: Open Settings via shortcut, switch to General, toggle Launch at Login, relaunch.
         app.typeKey(",", modifierFlags: .command)

@@ -117,6 +117,18 @@ class ProjectInfoManager {
         searchBy("", type: type)
     }
 
+    @discardableResult
+    func move(id: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard listSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              id != targetID,
+              let source = projectInfosAll.firstIndex(where: { $0.id == id }),
+              let target = projectInfosAll.firstIndex(where: { $0.id == targetID }) else { return false }
+        let destination = after ? target + 1 : target
+        guard destination != source && destination != source + 1 else { return false }
+        move(fromOffsets: IndexSet(integer: source), toOffset: destination)
+        return true
+    }
+
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         // The table disables reordering while filtered.
         guard listSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

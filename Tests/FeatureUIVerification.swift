@@ -99,14 +99,14 @@ enum FeatureUIVerification {
             let listing = "List of devices attached\nserial1 device model:Pixel_8 transport_id:1\nserial2 unauthorized model:Other\n"
             let devices = AdbToolPolicy.devices(listing); precondition(devices.count == 2 && devices[0].model == "Pixel 8")
             let values = ["device":devices[0].label, "port":"8081", "package":"com.fixture.app", "level":"I", "tag":"ReactNative"]
-            let reverse = try AdbToolPolicy.plan(operation: "reverse", values: values, project: project, devices: devices)
+            let reverse = try AdbToolPolicy.plan(operation: "reverse", values: values, workingDirectory: root.path, devices: devices)
             precondition(reverse.commands[0].arguments == ["-s", "serial1", "reverse", "tcp:8081", "tcp:8081"])
-            let logs = try AdbToolPolicy.plan(operation: "logcat", values: values, project: project, devices: devices)
+            let logs = try AdbToolPolicy.plan(operation: "logcat", values: values, workingDirectory: root.path, devices: devices)
             let stream = try logs.next!("1234\n")
             precondition(stream.commands[0].arguments.contains("--pid") && stream.commands[0].arguments.contains("1234"))
             do { _ = try AdbToolPolicy.selected(["device":devices[1].label], devices: devices); preconditionFailure("Unauthorized device accepted") } catch {}
             let sc = ToolKind.adb.makeController()
-            sc.projectInfo = project; let runner = RecordingToolRunner(); sc.makeRunner = { runner }
+            sc.reloadOperations(); let runner = RecordingToolRunner(); sc.makeRunner = { runner }
             let host = NSHostingController(rootView: ToolConsoleSwiftUIView(controller: sc)); _ = host.view
             wait { sc.canRun }; sc.runOperation(); runner.finish(output: listing)
             wait { sc.resultRows.count == 2 && sc.canRun }
@@ -138,7 +138,7 @@ enum FeatureUIVerification {
             print("PASS: Android flavors, iOS simulator/export arguments, build console and output-folder route")
         } else if issue == "95" {
             let sc = ToolKind.scrcpy.makeController()
-            sc.projectInfo = project; let runner = RecordingToolRunner(); sc.makeRunner = { runner }
+            sc.reloadOperations(); let runner = RecordingToolRunner(); sc.makeRunner = { runner }
             let host = NSHostingController(rootView: ToolConsoleSwiftUIView(controller: sc)); _ = host.view
             wait { sc.canRun }; sc.selectOperation("devices"); sc.runOperation()
             runner.finish(output: "List of devices attached\nserial1 device model:Pixel_8\n"); wait { sc.resultRows.count == 1 && sc.canRun }
@@ -155,9 +155,9 @@ enum FeatureUIVerification {
             precondition(!host.view.hasAmbiguousLayout)
             print("PASS: Scrcpy device selection, supported launch flags, recording, stop and compact form layout")
         } else if issue == "98" {
-            try KeytoolVerification.run(project: project, root: root)
+            try KeytoolVerification.run(root: root)
             let sc = ToolKind.keytool.makeController()
-            sc.projectInfo = project; let runner = RecordingToolRunner(); sc.makeRunner = { runner }
+            sc.reloadOperations(); let runner = RecordingToolRunner(); sc.makeRunner = { runner }
             let host = NSHostingController(rootView: ToolConsoleSwiftUIView(controller: sc)); _ = host.view
             wait { sc.canRun }; sc.selectOperation("fingerprints")
             sc.setValue(root.path + "/fixture.jks", for: "keystore"); sc.setValue("fixture-only", for: "storepass"); sc.setValue("fixture", for: "alias")
@@ -174,9 +174,9 @@ enum FeatureUIVerification {
             precondition(!scrollableForms.isEmpty, "Long key-generation form is not scrollable")
             print("PASS: Keytool secure fields, certificate parsing, fingerprints and long-form scrolling")
         } else if issue == "97" {
-            try BundletoolVerification.run(project: project, root: root)
+            try BundletoolVerification.run(root: root)
             let sc = ToolKind.bundletool.makeController()
-            sc.projectInfo = project; let runner = RecordingToolRunner(); sc.makeRunner = { runner }
+            sc.reloadOperations(); let runner = RecordingToolRunner(); sc.makeRunner = { runner }
             let host = NSHostingController(rootView: ToolConsoleSwiftUIView(controller: sc)); _ = host.view
             wait { sc.canRun }; sc.selectOperation("build")
             sc.setValue(root.path + "/fixture.aab", for: "bundle"); sc.setValue(root.path + "/result.apks", for: "output"); sc.setValue("Universal", for: "mode")

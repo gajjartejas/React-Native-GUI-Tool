@@ -32,7 +32,7 @@ final class ProjectLibraryController: ObservableObject {
         }
     }
     @Published var selectedProjectID: String?
-    @Published var renamingProjectID: String?
+    @Published private(set) var renamingProjectID: String?
     @Published var isAlwaysOnTop: Bool = false {
         didSet {
             onWindowLevelChange?(isAlwaysOnTop)
@@ -118,6 +118,9 @@ final class ProjectLibraryController: ObservableObject {
                 customScripts: project.customMenuScripts ?? []
             )
         }
+        if let rename = renamingProjectID, !items.contains(where: { $0.id == rename }) {
+            cancelRename()
+        }
         if let selected = selectedProjectID, !items.contains(where: { $0.id == selected }) {
             selectedProjectID = items.first?.id
         }
@@ -135,9 +138,34 @@ final class ProjectLibraryController: ObservableObject {
         projectManager.sorted(by: key)
     }
 
-    func moveProjects(fromOffsets source: IndexSet, toOffset destination: Int) {
-        guard !isSearching else { return }
-        projectManager.move(fromOffsets: source, toOffset: destination)
+    var canReorderProjects: Bool {
+        !isSearching && renamingProjectID == nil && items.count > 1
+    }
+
+    @discardableResult
+    func moveProject(id: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard canReorderProjects else { return false }
+        return projectManager.move(id: id, relativeTo: targetID, after: after)
+    }
+
+    private var selectedProjectIndex: Int? {
+        guard canReorderProjects, let id = selectedProjectID else { return nil }
+        return items.firstIndex { $0.id == id }
+    }
+
+    var canMoveSelectedProjectUp: Bool {
+        selectedProjectIndex.map { $0 > 0 } ?? false
+    }
+
+    var canMoveSelectedProjectDown: Bool {
+        selectedProjectIndex.map { $0 < items.count - 1 } ?? false
+    }
+
+    func moveSelectedProject(after: Bool) {
+        guard let index = selectedProjectIndex else { return }
+        let target = index + (after ? 1 : -1)
+        guard items.indices.contains(target) else { return }
+        moveProject(id: items[index].id, relativeTo: items[target].id, after: after)
     }
 
     func browseAndImportProjects() {
@@ -195,11 +223,12 @@ final class ProjectLibraryController: ObservableObject {
         let urlProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !urlProviders.isEmpty else { return false }
 
+        let targetID = index.flatMap { items.indices.contains($0) ? items[$0].id : nil }
         let group = DispatchGroup()
-        var urls: [URL] = []
+        var urls = Array<URL?>(repeating: nil, count: urlProviders.count)
         let lock = NSLock()
 
-        for provider in urlProviders {
+        for (position, provider) in urlProviders.enumerated() {
             group.enter()
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
                 defer { group.leave() }
@@ -213,9 +242,9 @@ final class ProjectLibraryController: ObservableObject {
                 } else {
                     resolvedURL = nil
                 }
-                if let url = resolvedURL {
+                if let url = resolvedURL, url.isFileURL {
                     lock.lock()
-                    urls.append(url)
+                    urls[position] = url
                     lock.unlock()
                 }
             }
@@ -224,11 +253,12 @@ final class ProjectLibraryController: ObservableObject {
         group.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
             let candidates = urls.compactMap { url -> ProjectInfo? in
-                guard ProjectInfo.isDirectory(atPath: url.path) else { return nil }
+                guard let url = url, ProjectInfo.isDirectory(atPath: url.path) else { return nil }
                 return ProjectInfo(id: UUID().uuidString, path: url.path)
             }
             guard !candidates.isEmpty else { return }
-            self.importProjects(candidates, at: index ?? self.items.count)
+            let targetIndex = targetID.flatMap { id in self.items.firstIndex { $0.id == id } } ?? self.items.count
+            self.importProjects(candidates, at: targetIndex)
         }
         return true
     }
@@ -257,11 +287,13 @@ final class ProjectLibraryController: ObservableObject {
     }
 
     func beginRename(id: String) {
+        guard items.contains(where: { $0.id == id }) else { return }
         renamingProjectID = id
         selectedProjectID = id
     }
 
     func commitRename(id: String, newName: String) {
+        guard renamingProjectID == id else { return }
         renamingProjectID = nil
         _ = projectManager.rename(id: id, to: newName)
     }
@@ -271,9 +303,6 @@ final class ProjectLibraryController: ObservableObject {
     }
 
     func removeProject(id: String) {
-        if renamingProjectID == id {
-            renamingProjectID = nil
-        }
         _ = projectManager.remove(id: id)
     }
 

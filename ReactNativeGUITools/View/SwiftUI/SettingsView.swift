@@ -261,11 +261,11 @@ private struct ToolLocationRow: View {
                             Text("Select \(title)…").tag("")
                         }
                         ForEach(options, id: \.path) { option in
-                            Text(option.description).tag(option.path)
+                            Text(option.nameAndVersion).tag(option.path)
                         }
                     }
                     .labelsHidden()
-                    .frame(maxWidth: 300)
+                    .frame(width: 280, alignment: .trailing)
                     .accessibilityIdentifier(pickerIdentifier)
                 }
             }

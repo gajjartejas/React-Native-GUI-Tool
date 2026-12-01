@@ -21,8 +21,10 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "NPM",
                 subtitle: "Manage packages, scripts, and security audits in this project.",
-                operationProvider: { try PackageToolPolicy.operations(path: $0.path) },
-                planBuilder: PackageToolPolicy.plan,
+                scope: .project(
+                    operations: { try PackageToolPolicy.operations(path: $0.path) },
+                    plan: PackageToolPolicy.plan
+                ),
                 onDidComplete: { operation, result, session in
                     if result.exitCode == 0 && !result.cancelled && ["add", "remove", "install", "audit-fix"].contains(operation) {
                         session.reloadOperations()
@@ -35,10 +37,12 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "Yarn",
                 subtitle: "Detect Yarn Classic vs Modern and run project dependency commands.",
-                operationProvider: { try PackageToolPolicy.yarnOperations(path: $0.path) },
-                planBuilder: { operation, values, project in
-                    try PackageToolPolicy.yarnPlan(operation: operation, values: values, project: project, major: detectedMajor)
-                },
+                scope: .project(
+                    operations: { try PackageToolPolicy.yarnOperations(path: $0.path) },
+                    plan: { operation, values, project in
+                        try PackageToolPolicy.yarnPlan(operation: operation, values: values, project: project, major: detectedMajor)
+                    }
+                ),
                 readyStatus: {
                     detectedMajor.map { "Yarn \($0) (\($0 == 1 ? "Classic" : "Modern")). Ready." }
                         ?? "Check Yarn installation/version before install or upgrade."
@@ -61,8 +65,10 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "Generate Build",
                 subtitle: "Build Android APKs/AABs with Gradle or iOS archives with xcodebuild.",
-                operationProvider: { try BuildToolPolicy.operations(project: $0, extraSchemes: schemes) },
-                planBuilder: BuildToolPolicy.plan,
+                scope: .project(
+                    operations: { try BuildToolPolicy.operations(project: $0, extraSchemes: schemes) },
+                    plan: BuildToolPolicy.plan
+                ),
                 onProjectChanged: {
                     schemes = []
                 },
@@ -79,10 +85,12 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "ADB",
                 subtitle: "Inspect connected Android devices, reverse ports, and stream filtered Logcat.",
-                operationProvider: { _ in AdbToolPolicy.operations(devices: devices) },
-                planBuilder: { operation, values, project in
-                    try AdbToolPolicy.plan(operation: operation, values: values, project: project, devices: devices)
-                },
+                scope: .standalone(
+                    operations: { AdbToolPolicy.operations(devices: devices) },
+                    plan: { operation, values in
+                        try AdbToolPolicy.plan(operation: operation, values: values, devices: devices)
+                    }
+                ),
                 readyStatus: {
                     "Refresh devices before running device actions. Offline and unauthorized devices cannot be selected."
                 },
@@ -103,10 +111,13 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "Scrcpy",
                 subtitle: "Mirror and record connected Android devices with configurable quality.",
-                operationProvider: { _ in ScrcpyToolPolicy.operations(devices: devices) },
-                planBuilder: { operation, values, project in
-                    try ScrcpyToolPolicy.plan(operation: operation, values: values, project: project, devices: devices)
-                },
+                scope: .standalone(
+                    operations: { ScrcpyToolPolicy.operations(devices: devices) },
+                    plan: { operation, values in
+                        try ScrcpyToolPolicy.plan(operation: operation, values: values, devices: devices)
+                    }
+                ),
+                readyStatus: { "Refresh connected devices before starting mirroring." },
                 buttonTitles: { operationID in
                     operationID == "start" ? ("Start Mirroring", "Stop Mirroring") : ("Run", "Cancel")
                 },
@@ -126,8 +137,10 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "Bundletool",
                 subtitle: "Build APKS archives, extract universal APKs, and install on connected devices.",
-                operationProvider: { BundletoolPolicy.operations(project: $0) },
-                planBuilder: BundletoolPolicy.plan,
+                scope: .standalone(
+                    operations: BundletoolPolicy.operations,
+                    plan: { try BundletoolPolicy.plan(operation: $0, values: $1) }
+                ),
                 readyStatus: {
                     "Use installed bundletool or select its JAR. Build Universal APKS before extracting universal.apk."
                 }
@@ -137,8 +150,11 @@ enum ToolKind: CaseIterable {
             return ToolSessionController(
                 title: "Keytool",
                 subtitle: "Generate, inspect, and convert Android signing keystores and certificates.",
-                operationProvider: { KeytoolPolicy.operations(project: $0) },
-                planBuilder: KeytoolPolicy.plan,
+                scope: .standalone(
+                    operations: KeytoolPolicy.operations,
+                    plan: { try KeytoolPolicy.plan(operation: $0, values: $1) }
+                ),
+                readyStatus: { "Choose a keystore or select where to save a new one." },
                 onDidComplete: { operation, result, session in
                     if operation == "fingerprints" && result.exitCode == 0 && !result.cancelled {
                         do {
