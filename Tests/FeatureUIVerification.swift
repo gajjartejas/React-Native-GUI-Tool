@@ -190,6 +190,99 @@ enum FeatureUIVerification {
             }
             try UIVerification.snapshot(host.view, to: output)
             print("PASS: Bundletool build/install models, Universal APKS extraction, protected passwords and controller flow")
+        } else if issue == "96" {
+            let apk = root.appendingPathComponent("Fixture.apk")
+            try Data("apk".utf8).write(to: apk)
+            let decodedFolder = root.appendingPathComponent("decoded-apk")
+            let sc = ToolKind.apktool.makeController()
+            sc.reloadOperations(); let runner = RecordingToolRunner(); sc.makeRunner = { runner }
+            let host = NSHostingController(rootView: ToolConsoleSwiftUIView(controller: sc, usesSegmentedOperations: true)); _ = host.view
+            wait { sc.canRun }; sc.selectOperation("decode")
+            sc.setValue(apk.path, for: "apk"); sc.setValue(decodedFolder.path, for: "outputFolder")
+            sc.runOperation()
+            precondition(runner.plans.last?.commands[0].arguments == ["d", apk.path, "-o", decodedFolder.path])
+            try FileManager.default.createDirectory(at: decodedFolder, withIntermediateDirectories: true)
+            try Data("apkFileName: Fixture.apk\n".utf8).write(to: decodedFolder.appendingPathComponent("apktool.yml"))
+            runner.finish(output: "I: Decoding values... done\n")
+            wait { sc.resultPath == decodedFolder.path && sc.canRun }
+            let window = NSWindow(contentViewController: host); window.setContentSize(NSSize(width: 800, height: 650)); window.makeKeyAndOrderFront(nil)
+            try UIVerification.snapshot(host.view, to: output)
+            sc.selectOperation("rebuild")
+            precondition(sc.resultPath == nil)
+            let rebuilt = root.appendingPathComponent("rebuilt.apk")
+            sc.setValue(decodedFolder.path, for: "decodedFolder"); sc.setValue(rebuilt.path, for: "outputAPK")
+            sc.runOperation()
+            precondition(runner.plans.last?.commands[0].arguments == ["b", decodedFolder.path, "-o", rebuilt.path])
+            try Data("rebuilt".utf8).write(to: rebuilt)
+            runner.finish(output: "I: Building apk...\n")
+            wait { sc.resultPath == rebuilt.path && sc.canRun }
+            print("PASS: APK decode/rebuild segmented flow, Show in Finder state, and operation switch reset")
+        } else if issue == "99" {
+            let fcmService = FixtureFcmService()
+            let adcReader = FixtureAdcReader(token: "ya29.adc-short-lived-token")
+            let fc = FcmNotificationController(sender: fcmService, adcReader: adcReader)
+            fc.draft.projectId = "demo-qa"
+            fc.draft.credential = "ya29.secret-oauth-token"
+            fc.draft.recipientKind = .deviceToken
+            fc.draft.deviceToken = "fcm-registration-secret-token"
+            fc.draft.title = "Smoke test"
+            fc.draft.body = "Check the notification on the test device."
+            fc.draft.dataEntries = [FcmDataEntry(key: "env", value: "staging")]
+            fc.draft.androidChannelId = "default_channel"
+            fc.draft.androidPriority = .high
+            fc.draft.apnsSound = "default"
+            fc.draft.apnsBadge = "1"
+            let host = NSHostingController(rootView: FcmNotificationView(controller: fc))
+            _ = host.view
+            fc.validate()
+            wait { fc.status == .validated }
+            precondition(!fc.previewJSON.contains("ya29.secret-oauth-token") && !fc.previewJSON.contains("fcm-registration-secret-token"))
+            let window = NSWindow(contentViewController: host); window.setContentSize(NSSize(width: 720, height: 540)); window.makeKeyAndOrderFront(nil)
+            try UIVerification.snapshot(host.view, to: output)
+            fc.draft.recipientKind = .topic
+            fc.draft.topic = "/topics/qa-alerts"
+            fc.requestSendTest()
+            precondition(fc.isShowingSendConfirmation)
+            fc.confirmSendTest()
+            wait { if case .sent = fc.status { return true }; return false }
+            precondition(fc.sessionHistory.count == 2)
+            window.setContentSize(NSSize(width: 440, height: 400)); host.view.layoutSubtreeIfNeeded()
+            precondition(!host.view.hasAmbiguousLayout)
+            print("PASS: FCM compose, validate-only, topic confirmation, masked preview, and compact layout")
+        } else if issue == "100" {
+            let (jws, _) = try FixtureIapBuilder.makeSignedJWS(
+                bundleId: "com.example.demo",
+                productId: "com.example.demo.monthly",
+                environment: "Sandbox",
+                purchaseMs: 1_796_126_400_000, // Dec 1, 2026
+                expiresMs: 1_798_804_800_000   // Jan 1, 2027
+            )
+            let jwsFile = root.appendingPathComponent("demo-transaction.jws")
+            try Data(jws.utf8).write(to: jwsFile)
+            var clipboardValue: String? = nil
+            let ic = IapReceiptController(readClipboard: { clipboardValue })
+            let host = NSHostingController(rootView: IapReceiptInspectorView(controller: ic))
+            _ = host.view
+            // Automatic appearance/focus must never read clipboard
+            precondition(ic.report == nil && ic.errorMessage == nil)
+            ic.loadFile(at: jwsFile)
+            precondition(ic.report?.trustStatus.title == "Decoded · Signature not verified")
+            precondition(ic.report?.transactions.first?.productId == "com.example.demo.monthly")
+            let window = NSWindow(contentViewController: host); window.setContentSize(NSSize(width: 720, height: 540)); window.makeKeyAndOrderFront(nil)
+            try UIVerification.snapshot(host.view, to: output)
+
+            clipboardValue = FixtureIapBuilder.makeLegacyPKCS7Receipt(bundleId: "com.example.legacy", productId: "com.example.legacy.pro").base64EncodedString()
+            ic.inspectPastedString()
+            precondition(ic.report?.format == .legacyPKCS7 && ic.report?.bundleId == "com.example.legacy")
+            precondition(ic.report?.transactions.first?.productId == "com.example.legacy.pro")
+            clipboardValue = "not-a-valid-receipt"
+            ic.inspectPastedString()
+            precondition(ic.report == nil && ic.errorMessage != nil, "Invalid paste left stale result")
+            ic.reset()
+            precondition(ic.report == nil && ic.errorMessage == nil)
+            window.setContentSize(NSSize(width: 440, height: 400)); host.view.layoutSubtreeIfNeeded()
+            precondition(!host.view.hasAmbiguousLayout)
+            print("PASS: IAP JWS & legacy PKCS#7 inspection, unverified trust status, explicit paste, error reset, and compact layout")
         } else { fatalError("Unsupported feature issue") }
     }
 }
@@ -201,5 +294,142 @@ private final class FixtureLoginService: LoginItemManaging {
     func setEnabled(_ enabled: Bool) throws {
         if failure { throw ToolInputError(message: "fixture registration failure") }
         changes.append(enabled); state = enabled ? .enabled : .disabled
+    }
+}
+
+final class FixtureFcmTask: FcmCancellableTask {
+    var cancelled = false
+    func cancel() { cancelled = true }
+}
+
+final class FixtureFcmService: FcmNotificationSending {
+    var requests: [URLRequest] = []
+    var nextResult: Result<(Int, Data), Error> = .success((200, Data(#"{"name":"projects/demo-qa/messages/0:1700000000"}"#.utf8)))
+    var deferCompletion = false
+    var pendingCompletion: ((Result<(Int, Data), Error>) -> Void)?
+    var lastTask: FixtureFcmTask?
+
+    func send(
+        request: URLRequest,
+        completion: @escaping @Sendable (Result<(Int, Data), Error>) -> Void
+    ) -> FcmCancellableTask {
+        requests.append(request)
+        let task = FixtureFcmTask()
+        lastTask = task
+        if deferCompletion {
+            pendingCompletion = completion
+        } else {
+            completion(nextResult)
+        }
+        return task
+    }
+}
+
+import CryptoKit
+
+enum FixtureIapBuilder {
+    static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    static func makeSignedJWS(
+        bundleId: String,
+        productId: String,
+        environment: String,
+        purchaseMs: Int64,
+        expiresMs: Int64
+    ) throws -> (String, P256.Signing.PublicKey) {
+        let key = P256.Signing.PrivateKey()
+        let header = try JSONSerialization.data(withJSONObject: ["alg": "ES256", "typ": "JWT"])
+        let payload = try JSONSerialization.data(withJSONObject: [
+            "bundleId": bundleId,
+            "productId": productId,
+            "environment": environment,
+            "transactionId": "2000000123456789",
+            "originalTransactionId": "2000000123456789",
+            "purchaseDate": purchaseMs,
+            "expiresDate": expiresMs,
+            "type": "Auto-Renewable Subscription",
+            "offerType": 1,
+        ])
+        let input = "\(base64URL(header)).\(base64URL(payload))"
+        let signature = try key.signature(for: Data(input.utf8))
+        return ("\(input).\(base64URL(signature.rawRepresentation))", key.publicKey)
+    }
+
+    static func makeLegacyPKCS7Receipt(bundleId: String, productId: String) -> Data {
+        func tlv(_ tag: UInt8, _ bytes: Data) -> Data {
+            var out = Data([tag])
+            let count = bytes.count
+            if count < 0x80 {
+                out.append(UInt8(count))
+            } else {
+                var lenBytes: [UInt8] = []
+                var value = count
+                while value > 0 {
+                    lenBytes.insert(UInt8(value & 0xFF), at: 0)
+                    value >>= 8
+                }
+                out.append(0x80 | UInt8(lenBytes.count))
+                out.append(contentsOf: lenBytes)
+            }
+            out.append(bytes)
+            return out
+        }
+
+        func integer(_ val: Int) -> Data {
+            var v = val
+            var bytes: [UInt8] = []
+            repeat {
+                bytes.insert(UInt8(v & 0xFF), at: 0)
+                v >>= 8
+            } while v > 0
+            if (bytes[0] & 0x80) != 0 {
+                bytes.insert(0x00, at: 0)
+            }
+            return tlv(0x02, Data(bytes))
+        }
+
+        func attr(_ type: Int, value: Data) -> Data {
+            tlv(0x30, integer(type) + integer(1) + tlv(0x04, value))
+        }
+
+        let inAppSet = tlv(0x31,
+            attr(1701, value: integer(1))
+            + attr(1702, value: tlv(0x0C, Data(productId.utf8)))
+            + attr(1703, value: tlv(0x0C, Data("1000000999".utf8)))
+            + attr(1704, value: tlv(0x16, Data("2026-12-01T12:00:00Z".utf8)))
+            + attr(1708, value: tlv(0x16, Data("2027-01-01T12:00:00Z".utf8)))
+            + attr(1719, value: integer(1))
+        )
+
+        let receiptSet = tlv(0x31,
+            attr(0, value: tlv(0x0C, Data("ProductionSandbox".utf8)))
+            + attr(2, value: tlv(0x0C, Data(bundleId.utf8)))
+            + attr(3, value: tlv(0x0C, Data("1.4.0".utf8)))
+            + attr(12, value: tlv(0x16, Data("2026-12-01T12:00:00Z".utf8)))
+            + attr(17, value: inAppSet)
+        )
+
+        // OID 1.2.840.113549.1.7.1 (data)
+        let dataOid = Data([0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01])
+        // OID 1.2.840.113549.1.7.2 (signedData)
+        let signedDataOid = Data([0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02])
+
+        let encapContentInfo = tlv(0x30, dataOid + tlv(0xA0, tlv(0x04, receiptSet)))
+        let signedData = tlv(0x30, integer(1) + tlv(0x31, Data()) + encapContentInfo)
+        return tlv(0x30, signedDataOid + tlv(0xA0, signedData))
+    }
+}
+
+final class FixtureAdcReader: FcmAdcTokenReading {
+    let token: Result<String, Error>
+    init(token: String) { self.token = .success(token) }
+    init(error: Error) { self.token = .failure(error) }
+    func readAccessToken(completion: @escaping @Sendable (Result<String, Error>) -> Void) {
+        completion(token)
     }
 }

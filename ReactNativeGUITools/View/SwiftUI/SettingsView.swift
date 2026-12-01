@@ -65,6 +65,7 @@ struct SettingsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.s))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityIdentifier("settings.tab.\(tab.rawValue.lowercased())")
             }
             Spacer()

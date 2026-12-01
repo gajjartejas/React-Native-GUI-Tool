@@ -17,9 +17,11 @@ before editing; update affected entries when moving ownership or files.
 | System diagnostics | `Controller/SystemDiagnosticsController.swift`, `View/SwiftUI/SystemInfoSwiftUIView.swift` | `Modal/SystemDiagnostics.swift`, `Utils/SystemDiagnosticsScanner.swift` |
 | Project inspector | `Controller/ProjectInfoController.swift`, `View/SwiftUI/ProjectInfoSwiftUIView.swift` | `Modal/ProjectMetadata.swift` |
 | Main window standalone tools | `Controller/AppWindowRouter.swift` | `View/SwiftUI/ProjectLibraryView.swift` (Tools menu and tool view) |
-| Command tools (NPM/Yarn/Build/ADB/Scrcpy/Keytool/Bundletool) | `Controller/ToolSessionController.swift`, `Controller/ToolSessionFactory.swift` | `View/SwiftUI/ToolConsoleSwiftUIView.swift`, `Modal/*ToolPolicy.swift`, `Modal/KeytoolPolicy.swift`, `Modal/BundletoolPolicy.swift`, `Utils/StreamingToolRunner.swift` |
+| Command tools (NPM/Yarn/Build/ADB/Scrcpy/Keytool/Bundletool/APK Tool) | `Controller/ToolSessionController.swift`, `Controller/ToolSessionFactory.swift` | `View/SwiftUI/ToolConsoleSwiftUIView.swift`, `Modal/*ToolPolicy.swift`, `Modal/ApktoolPolicy.swift`, `Modal/KeytoolPolicy.swift`, `Modal/BundletoolPolicy.swift`, `Utils/StreamingToolRunner.swift` |
+| FCM notification composer | `Controller/FcmNotificationController.swift`, `View/SwiftUI/FcmNotificationView.swift` | `Modal/FcmNotificationPolicy.swift`, `Utils/FcmNotificationService.swift` |
+| IAP receipt inspector | `Controller/IapReceiptController.swift`, `View/SwiftUI/IapReceiptInspectorView.swift` | `Modal/IapReceiptInspector.swift`, `Utils/IapSignatureVerifier.swift` |
 | Design tokens | `View/SwiftUI/DesignTokens.swift` | `Assets.xcassets/` |
-| Placeholder tools | `View/SwiftUI/ProjectWorkspaceView.swift` (`ToolPlaceholderView`) | `Apk tool`, `FCM Notification`, `Decrypt IAP Receipt` remain unimplemented baseline placeholders |
+| Shared placeholders | `View/SwiftUI/ProjectWorkspaceView.swift` (`ToolPlaceholderView`) | Reusable empty/placeholder state view |
 | Persistence | `Extensions/PlistStorable.swift` | `Modal/ProjectInfo/`, `Modal/MainSettings/`; preserve existing coding keys and `RNGUI_SUPPORT_DIR` override |
 
 Root-level tooling:

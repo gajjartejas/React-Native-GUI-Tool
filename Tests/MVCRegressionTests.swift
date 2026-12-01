@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 import UniformTypeIdentifiers
 
 private struct TestFailure: Error, CustomStringConvertible {
@@ -311,10 +312,191 @@ private struct MVCRegressionTests {
             let provider = NSItemProvider(item: apk as NSURL, typeIdentifier: UTType.fileURL.identifier)
             try expect(session.receiveFile([provider], for: "apk"), "APK drop rejected file URL")
             FeatureUIVerification.wait { session.value(for: "apk") == apk.path }
+            session.selectOperation("rebuild")
+            let dirProvider = NSItemProvider(item: decodedFolder as NSURL, typeIdentifier: UTType.fileURL.identifier)
+            try expect(session.receiveFile([dirProvider], for: "decodedFolder"), "Decoded folder drop rejected directory URL")
+            FeatureUIVerification.wait { session.value(for: "decodedFolder") == decodedFolder.path }
+            let apkForDirProvider = NSItemProvider(item: apk as NSURL, typeIdentifier: UTType.fileURL.identifier)
+            try expect(session.receiveFile([apkForDirProvider], for: "decodedFolder"), "Directory field did not accept file drop for validation")
+            FeatureUIVerification.wait { session.statusText == "Drop a folder." }
         }
         print("PASS: APK command plans, existing file and symlink rejection, and APK drop handling")
+        try verifyFcmNotificationContract()
+        try verifyIapReceiptInspector()
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
+    }
+
+    private static func verifyFcmNotificationContract() throws {
+        var draft = FcmDraft()
+        try expect(!FcmNotificationPolicy.validate(draft).isValid, "Empty FCM draft validated")
+        draft.projectId = "demo-qa"
+        draft.credential = "ya29.super-secret-oauth-bearer"
+        draft.recipientKind = .deviceToken
+        draft.deviceToken = "secret-registration-token-xyz"
+        draft.title = "Release Check"
+        draft.body = "Tap to open"
+        draft.imageUrl = "http://insecure.example.com/a.png"
+        try expect(FcmNotificationPolicy.validate(draft).imageUrl != nil, "Non-HTTPS image URL was accepted")
+        draft.imageUrl = "https://cdn.example.com/a.png"
+        draft.dataEntries = [
+            FcmDataEntry(key: "route", value: "orders"),
+            FcmDataEntry(key: "route", value: "home"),
+        ]
+        try expect(FcmNotificationPolicy.validate(draft).dataKeys != nil, "Duplicate data keys were accepted")
+        draft.dataEntries = [FcmDataEntry(key: "route", value: "orders")]
+        draft.apnsBadge = "-1"
+        try expect(FcmNotificationPolicy.validate(draft).apnsBadge != nil, "Negative badge was accepted")
+        draft.apnsBadge = "3"
+        draft.androidChannelId = "high_importance"
+        draft.androidPriority = .high
+        draft.apnsSound = "default"
+        try expect(FcmNotificationPolicy.validate(draft).isValid, "Valid FCM draft failed validation")
+
+        let validateRequest = try FcmNotificationPolicy.buildURLRequest(for: draft, validateOnly: true)
+        try expect(validateRequest.url?.absoluteString == "https://fcm.googleapis.com/v1/projects/demo-qa/messages:send", "Wrong FCM v1 endpoint")
+        try expect(validateRequest.value(forHTTPHeaderField: "Authorization") == "Bearer ya29.super-secret-oauth-bearer", "Missing bearer header")
+        let decodedBody = try JSONSerialization.jsonObject(with: validateRequest.httpBody!) as! [String: Any]
+        try expect((decodedBody["validate_only"] as? Bool) == true, "Missing validate_only flag")
+        let messageDict = decodedBody["message"] as! [String: Any]
+        try expect((messageDict["token"] as? String) == "secret-registration-token-xyz", "Missing device token")
+
+        let masked = FcmNotificationPolicy.maskedPreviewJSON(for: draft, validateOnly: true)
+        try expect(!masked.contains("ya29.super-secret-oauth-bearer") && !masked.contains("secret-registration-token-xyz"), "Masked preview leaked secrets")
+
+        if case .failure(.authentication) = FcmNotificationPolicy.mapHTTPResponse(statusCode: 401, data: Data()) {} else {
+            throw TestFailure(description: "401 did not map to authentication error")
+        }
+        if case .failure(.permissionDenied) = FcmNotificationPolicy.mapHTTPResponse(statusCode: 403, data: Data()) {} else {
+            throw TestFailure(description: "403 did not map to permission error")
+        }
+        if case .failure(.invalidRecipient) = FcmNotificationPolicy.mapHTTPResponse(
+            statusCode: 404,
+            data: Data(#"{"error":{"code":404,"message":"Requested entity was not found.","status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}"#.utf8)
+        ) {} else {
+            throw TestFailure(description: "404 UNREGISTERED did not map to invalid recipient")
+        }
+        if case .failure(.quotaExceeded) = FcmNotificationPolicy.mapHTTPResponse(statusCode: 429, data: Data()) {} else {
+            throw TestFailure(description: "429 did not map to quota error")
+        }
+
+        try MainActor.assumeIsolated {
+            let service = FixtureFcmService()
+            service.deferCompletion = true
+            let adc = FixtureAdcReader(token: "ya29.loaded-adc")
+            let controller = FcmNotificationController(sender: service, adcReader: adc)
+            controller.loadAdcToken()
+            FeatureUIVerification.wait { controller.draft.credential == "ya29.loaded-adc" }
+            controller.draft.projectId = "demo-qa"
+            controller.draft.recipientKind = .topic
+            controller.draft.topic = "/topics/releases"
+            controller.draft.title = "Alert"
+            controller.draft.body = "Build 42"
+
+            controller.validate()
+            controller.requestSendTest() // Must be ignored while sending is in flight
+            try expect(controller.isSending && service.requests.count == 1 && !controller.isShowingSendConfirmation, "Concurrent FCM submission was not blocked")
+            controller.cancelActiveRequest()
+            try expect(service.lastTask?.cancelled == true && !controller.isSending && controller.status == .failed(FcmErrorKind.cancelled.message), "Cancellation did not abort active task")
+
+            service.deferCompletion = false
+            service.nextResult = .failure(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+            controller.validate()
+            FeatureUIVerification.wait { !controller.isSending }
+            try expect(controller.status == .failed(FcmErrorKind.timeout.message), "Timeout did not report timeout status")
+
+            service.nextResult = .success((200, Data(#"{"name":"projects/demo-qa/messages/0:99"}"#.utf8)))
+            controller.requestSendTest()
+            try expect(controller.isShowingSendConfirmation, "Send Test skipped confirmation dialog")
+            controller.confirmSendTest()
+            FeatureUIVerification.wait { !controller.isSending }
+            try expect(controller.status == .sent(messageId: "projects/demo-qa/messages/0:99"), "Send Test did not report accepted message ID")
+            try expect(controller.sessionHistory.count == 1, "Send Test did not append session history")
+
+            let item = controller.sessionHistory[0]
+            controller.draft.credential = ""
+            controller.draft.deviceToken = ""
+            controller.draft.topic = ""
+            controller.draft.title = ""
+            controller.restoreMessage(from: item)
+            try expect(controller.draft.title == "Alert" && controller.draft.topic.isEmpty && controller.draft.credential.isEmpty && service.requests.count == 3,
+                       "Restoring history mutated credentials/recipients or triggered resend")
+        }
+        print("PASS: FCM validation, HTTP v1 serialization, error mapping, cancellation, timeout, redaction and session history")
+    }
+
+    private static func verifyIapReceiptInspector() throws {
+        let (jws, publicKey) = try FixtureIapBuilder.makeSignedJWS(
+            bundleId: "com.example.trusted",
+            productId: "com.example.trusted.annual",
+            environment: "Production",
+            purchaseMs: 1_796_126_400_000,
+            expiresMs: 1_827_662_400_000
+        )
+
+        // 1. Default local mode decodes cleanly and NEVER shows as verified
+        guard case .success(let localReport) = IapReceiptInspector.inspect(text: jws) else {
+            throw TestFailure(description: "Failed to decode valid StoreKit JWS")
+        }
+        try expect(!localReport.trustStatus.isVerified && localReport.trustStatus.title == "Decoded · Signature not verified",
+                   "Local inspection marked an unverified JWS as verified")
+        try expect(localReport.bundleId == "com.example.trusted" && localReport.transactions.first?.offerSummary == "Introductory",
+                   "JWS fields decoded inaccurately")
+
+        // 2. Trusted key + matching bundle ID succeeds; wrong app ID or tampered JWS fails
+        let verifier = TrustedKeyJwsIapVerifier(publicKey: publicKey)
+        guard case .success(let trustedReport) = IapReceiptInspector.inspect(text: jws, expectedBundleId: "com.example.trusted", verifier: verifier) else {
+            throw TestFailure(description: "Trusted JWS failed to parse")
+        }
+        try expect(trustedReport.trustStatus.isVerified, "Trusted JWS with matching bundleId was not verified")
+
+        guard case .success(let wrongAppReport) = IapReceiptInspector.inspect(text: jws, expectedBundleId: "com.example.other", verifier: verifier) else {
+            throw TestFailure(description: "Wrong-app JWS check failed to produce failure status")
+        }
+        try expect(!wrongAppReport.trustStatus.isVerified && wrongAppReport.trustStatus.title.contains("Verification failed"),
+                   "Wrong-app fixture appeared verified")
+
+        let tamperedParts = jws.split(separator: ".").map(String.init)
+        let fakePayload = FixtureIapBuilder.base64URL(Data(#"{"bundleId":"com.example.trusted","productId":"free.upgrade","transactionId":"1"}"#.utf8))
+        let tamperedJws = "\(tamperedParts[0]).\(fakePayload).\(tamperedParts[2])"
+        guard case .success(let tamperedReport) = IapReceiptInspector.inspect(text: tamperedJws, expectedBundleId: "com.example.trusted", verifier: verifier) else {
+            throw TestFailure(description: "Tampered JWS check failed to decode structure")
+        }
+        try expect(!tamperedReport.trustStatus.isVerified && tamperedReport.trustStatus.title.contains("Verification failed"),
+                   "Tampered JWS appeared verified")
+
+        // 3. Legacy PKCS#7 ASN.1 receipt (raw + base64)
+        let der = FixtureIapBuilder.makeLegacyPKCS7Receipt(bundleId: "com.example.app", productId: "com.example.app.unlock")
+        guard case .success(let legacyReport) = IapReceiptInspector.inspect(data: der) else {
+            throw TestFailure(description: "Failed to parse synthetic legacy PKCS#7 receipt")
+        }
+        try expect(legacyReport.format == .legacyPKCS7 && legacyReport.bundleId == "com.example.app" &&
+                   legacyReport.appVersion == "1.4.0" && legacyReport.transactions.count == 1 &&
+                   legacyReport.transactions[0].offerSummary == "Introductory period" &&
+                   !legacyReport.trustStatus.isVerified,
+                   "Legacy PKCS#7 receipt decoded inaccurately or wrongly verified")
+
+        // 4. Reject oversized and malformed inputs cleanly
+        let huge = String(repeating: "A", count: IapReceiptInspector.maxInputBytes + 16)
+        if case .failure(.oversized) = IapReceiptInspector.inspect(text: huge) {} else {
+            throw TestFailure(description: "Oversized receipt input was accepted")
+        }
+        if case .failure = IapReceiptInspector.inspect(text: "invalid.jws.payload") {} else {
+            throw TestFailure(description: "Malformed JWS was accepted")
+        }
+
+        try MainActor.assumeIsolated {
+            var clip: String? = der.base64EncodedString()
+            let controller = IapReceiptController(readClipboard: { clip })
+            controller.inspectPastedString()
+            try expect(controller.report?.bundleId == "com.example.app", "Paste failed to decode base64 legacy receipt")
+            clip = "bad-data"
+            controller.inspectPastedString()
+            try expect(controller.report == nil && controller.errorMessage != nil, "Failing input did not clear previous report")
+            controller.reset()
+            try expect(controller.report == nil && controller.errorMessage == nil, "Reset did not clear inspector state")
+        }
+        print("PASS: IAP JWS and legacy PKCS#7 decoding, trust checks, tampered/wrong-app rejection, bounds and privacy reset")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

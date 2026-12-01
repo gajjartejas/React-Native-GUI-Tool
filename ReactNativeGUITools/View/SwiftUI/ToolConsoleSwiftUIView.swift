@@ -380,6 +380,7 @@ private struct ToolParameterRow: View {
             }
         case .openDirectory:
             pathField(save: false)
+                .onDrop(of: [.fileURL], isTargeted: nil, perform: onDrop)
         case .saveFile:
             pathField(save: true)
         case .text:

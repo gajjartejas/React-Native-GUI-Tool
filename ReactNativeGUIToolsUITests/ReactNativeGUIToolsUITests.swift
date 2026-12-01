@@ -263,6 +263,26 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         if consoleText.exists {
             XCTAssertFalse((consoleText.value as? String ?? "").contains("fixture-password"))
         }
+
+        // Verify APK Tool, FCM Notification, and IAP Receipt Inspector standalone tools open cleanly.
+        let toolPicker = libraryWindow.popUpButtons["mainTools.toolPicker"]
+        XCTAssertTrue(toolPicker.waitForExistence(timeout: 4))
+        toolPicker.click()
+        app.menuItems["APK Tool"].click()
+        XCTAssertTrue(libraryWindow.staticTexts["APK Tool"].waitForExistence(timeout: 4))
+
+        toolPicker.click()
+        app.menuItems["FCM Notification"].click()
+        XCTAssertTrue(libraryWindow.textFields["fcm.projectId"].waitForExistence(timeout: 4))
+        XCTAssertTrue(libraryWindow.secureTextFields["fcm.credential"].exists)
+        XCTAssertTrue(libraryWindow.buttons["fcm.validate"].exists)
+
+        toolPicker.click()
+        app.menuItems["IAP Receipt Inspector"].click()
+        XCTAssertTrue(libraryWindow.buttons["iap.openFile"].waitForExistence(timeout: 4))
+        XCTAssertTrue(libraryWindow.buttons["iap.paste"].exists)
+        XCTAssertTrue(libraryWindow.buttons["iap.reset"].exists)
+
         libraryWindow.buttons["mainTools.projectsButton"].click()
 
         // Journey 5: Open Settings via shortcut, switch to General, toggle Launch at Login, relaunch.
