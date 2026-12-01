@@ -1,11 +1,12 @@
 import Foundation
 
 struct ToolField {
-    enum Kind { case text, password, toggle, choice([String]), openFile, saveFile }
+    enum Kind { case text, password, toggle, choice([String]), openFile, openDirectory, saveFile }
     let id: String
     let label: String
     var kind: Kind = .text
     var initial: String = ""
+    var fileExtensions: [String] = []
 }
 struct ToolOperation {
     let id: String
@@ -28,6 +29,7 @@ struct ToolCommand {
 struct ToolPlan {
     var commands: [ToolCommand]
     var outputDirectory: String? = nil
+    var resultPath: String? = nil
     var next: ((String) throws -> ToolPlan)? = nil
 }
 struct ToolRunResult {

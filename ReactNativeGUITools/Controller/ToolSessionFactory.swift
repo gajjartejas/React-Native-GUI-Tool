@@ -13,6 +13,7 @@ enum ToolKind: CaseIterable {
     case scrcpy
     case bundletool
     case keytool
+    case apktool
 
     @MainActor
     func makeController() -> ToolSessionController {
@@ -143,6 +144,21 @@ enum ToolKind: CaseIterable {
                 ),
                 readyStatus: {
                     "Use installed bundletool or select its JAR. Build Universal APKS before extracting universal.apk."
+                }
+            )
+
+        case .apktool:
+            return ToolSessionController(
+                title: "APK Tool",
+                subtitle: "Decode an APK or rebuild an unsigned APK from a decoded folder.",
+                scope: .standalone(operations: ApktoolPolicy.operations, plan: ApktoolPolicy.plan),
+                readyStatus: { "Use Check Apktool to find its version or get installation guidance." },
+                buttonTitles: { operation in
+                    switch operation {
+                    case "decode": return ("Decode APK", "Cancel")
+                    case "rebuild": return ("Rebuild APK", "Cancel")
+                    default: return ("Check Version", "Cancel")
+                    }
                 }
             )
 

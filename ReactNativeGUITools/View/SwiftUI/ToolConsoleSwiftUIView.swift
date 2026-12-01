@@ -4,9 +4,11 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ToolConsoleSwiftUIView: View {
     @ObservedObject var controller: ToolSessionController
+    var usesSegmentedOperations = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.s + DesignTokens.Spacing.xs) {
@@ -97,21 +99,11 @@ struct ToolConsoleSwiftUIView: View {
 
     private var operationBar: some View {
         HStack(spacing: DesignTokens.Spacing.s) {
-            Picker(
-                "Operation",
-                selection: Binding(
-                    get: { controller.selectedOperationID ?? "" },
-                    set: { controller.selectOperation($0) }
-                )
-            ) {
-                ForEach(controller.operations, id: \.id) { op in
-                    Text(op.title).tag(op.id)
-                }
+            if usesSegmentedOperations {
+                operationPicker.pickerStyle(.segmented)
+            } else {
+                operationPicker
             }
-            .labelsHidden()
-            .disabled(controller.isRunning || controller.operations.isEmpty)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("tool.operationPicker")
 
             Button(controller.runButtonTitle) {
                 controller.runOperation()
@@ -127,6 +119,24 @@ struct ToolConsoleSwiftUIView: View {
             .disabled(!controller.isRunning)
             .accessibilityIdentifier("tool.cancelButton")
         }
+    }
+
+    private var operationPicker: some View {
+        Picker(
+            "Operation",
+            selection: Binding(
+                get: { controller.selectedOperationID ?? "" },
+                set: { controller.selectOperation($0) }
+            )
+        ) {
+            ForEach(controller.operations, id: \.id) { op in
+                Text(op.title).tag(op.id)
+            }
+        }
+        .labelsHidden()
+        .disabled(controller.isRunning || controller.operations.isEmpty)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("tool.operationPicker")
     }
 
     private var resultsTable: some View {
@@ -215,7 +225,8 @@ struct ToolConsoleSwiftUIView: View {
                     isDisabled: controller.isRunning,
                     onBrowse: { save in
                         controller.browseFile(for: field.id, save: save)
-                    }
+                    },
+                    onDrop: { controller.receiveFile($0, for: field.id) }
                 )
             }
         }
@@ -287,11 +298,18 @@ struct ToolConsoleSwiftUIView: View {
     }
 
     private var statusFooter: some View {
-        Text(controller.statusText)
-            .font(DesignTokens.Typography.caption)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-            .lineLimit(2)
-            .accessibilityIdentifier("tool.statusText")
+        HStack {
+            Text(controller.statusText)
+                .font(DesignTokens.Typography.caption)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .lineLimit(2)
+                .accessibilityIdentifier("tool.statusText")
+            if controller.resultPath != nil {
+                Spacer()
+                Button("Show in Finder") { controller.revealResult() }
+                    .accessibilityIdentifier("tool.revealResult")
+            }
+        }
     }
 }
 
@@ -300,6 +318,7 @@ private struct ToolParameterRow: View {
     @Binding var value: String
     let isDisabled: Bool
     let onBrowse: (Bool) -> Void
+    let onDrop: ([NSItemProvider]) -> Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: DesignTokens.Spacing.s) {
@@ -353,36 +372,34 @@ private struct ToolParameterRow: View {
                 .accessibilityIdentifier("tool.field.\(field.id)")
             }
         case .openFile:
-            HStack(spacing: DesignTokens.Spacing.s) {
-                TextField(field.label, text: $value)
-                    .textFieldStyle(.roundedBorder)
-                    .font(DesignTokens.Typography.bodyMono)
-                    .accessibilityLabel(field.label)
-                    .accessibilityIdentifier("tool.field.\(field.id)")
-                Button("Browse…") {
-                    onBrowse(false)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("tool.browse.\(field.id)")
+            if field.fileExtensions.isEmpty {
+                pathField(save: false)
+            } else {
+                pathField(save: false)
+                    .onDrop(of: [.fileURL], isTargeted: nil, perform: onDrop)
             }
+        case .openDirectory:
+            pathField(save: false)
         case .saveFile:
-            HStack(spacing: DesignTokens.Spacing.s) {
-                TextField(field.label, text: $value)
-                    .textFieldStyle(.roundedBorder)
-                    .font(DesignTokens.Typography.bodyMono)
-                    .accessibilityLabel(field.label)
-                    .accessibilityIdentifier("tool.field.\(field.id)")
-                Button("Browse…") {
-                    onBrowse(true)
-                }
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("tool.browse.\(field.id)")
-            }
+            pathField(save: true)
         case .text:
             TextField(field.label, text: $value)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(field.label)
                 .accessibilityIdentifier("tool.field.\(field.id)")
+        }
+    }
+
+    private func pathField(save: Bool) -> some View {
+        HStack(spacing: DesignTokens.Spacing.s) {
+            TextField(field.label, text: $value)
+                .textFieldStyle(.roundedBorder)
+                .font(DesignTokens.Typography.bodyMono)
+                .accessibilityLabel(field.label)
+                .accessibilityIdentifier("tool.field.\(field.id)")
+            Button(save ? "Choose…" : "Browse…") { onBrowse(save) }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("tool.browse.\(field.id)")
         }
     }
 }
