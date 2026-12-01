@@ -18,6 +18,7 @@
 		964A8FF22BEFC67700ED5F1A /* URLSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 964A8FF12BEFC67700ED5F1A /* URLSession.swift */; };
 		965EF8442BA36378000ADFDA /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965EF8432BA36378000ADFDA /* AppDelegate.swift */; };
 		965EF8482BA3637A000ADFDA /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 965EF8472BA3637A000ADFDA /* Assets.xcassets */; };
+		96AA00012F000001000ADFDA /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 96AA00022F000001000ADFDA /* AppIcon.icon */; };
 		967450742BDCDD3A0047D7C1 /* NSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 967450732BDCDD3A0047D7C1 /* NSView.swift */; };
 		9675F5BD2BCC49A1008FF0F4 /* ProjectInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9675F5BC2BCC49A1008FF0F4 /* ProjectInfo.swift */; };
 		968C6CB52BCC16CC00F8C5A1 /* NSImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 968C6CB42BCC16CC00F8C5A1 /* NSImage.swift */; };
@@ -106,6 +107,7 @@
 		965EF8402BA36378000ADFDA /* ReactNativeGUITools.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReactNativeGUITools.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		965EF8432BA36378000ADFDA /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		965EF8472BA3637A000ADFDA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		96AA00022F000001000ADFDA /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		965EF84C2BA3637A000ADFDA /* ReactNativeGUITools.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ReactNativeGUITools.entitlements; sourceTree = "<group>"; };
 		967450732BDCDD3A0047D7C1 /* NSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NSView.swift; sourceTree = "<group>"; };
 		9675F5BC2BCC49A1008FF0F4 /* ProjectInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectInfo.swift; sourceTree = "<group>"; };
@@ -240,6 +242,7 @@
 				96633F692BA59F9D00B668FC /* View */,
 				965EF8432BA36378000ADFDA /* AppDelegate.swift */,
 				965EF8472BA3637A000ADFDA /* Assets.xcassets */,
+				96AA00022F000001000ADFDA /* AppIcon.icon */,
 				965EF84C2BA3637A000ADFDA /* ReactNativeGUITools.entitlements */,
 			);
 			path = ReactNativeGUITools;
@@ -485,6 +488,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				965EF8482BA3637A000ADFDA /* Assets.xcassets in Resources */,
+				96AA00012F000001000ADFDA /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
