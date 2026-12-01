@@ -6,27 +6,27 @@ before editing; update affected entries when moving ownership or files.
 
 | Feature | Start here | Direct collaborators |
 | --- | --- | --- |
-| Project list/search/drop | `Controller/MainProjectListVC/` | `Modal/ProjectInfo/ProjectInfoManager.swift`, `View/ProjectListCellView/`, `View/DropView.swift` |
-| Context menus/actions | `Controller/ProjectListMenuController/` | `View/ProjectListContexMenu/ProjectListMenu/ProjectListMenu.swift`, `Modal/ProjectInfo/ProjectInfo+Commands.swift`, `Utils/AppUtils.swift` |
-| Status menu | `Controller/ProjectListStatusBarMenuController/` | `AppDelegate.swift`, context-menu controller, project manager |
-| Custom actions | `Controller/CustomActionsVC/`, `Controller/AddCustomActionVC/` | `Modal/ProjectInfo/CustomMenuScript.swift`, `ProjectInfo+CustomActions.swift` in the same model folder |
+| App entry & window routing | `ReactNativeGUIToolsApp.swift`, `Controller/AppWindowRouter.swift` | `AppDelegate.swift`, `Utils/LibraryWindowAdapter.swift`, `Controller/ToolsOutlineWC.swift` |
+| Project list/search/drop | `Controller/ProjectLibraryController.swift`, `View/SwiftUI/ProjectLibraryView.swift` | `Modal/ProjectInfo/ProjectInfoManager.swift`, `Controller/ProjectListMenuController/` |
+| Context menus/actions | `Controller/ProjectListMenuController/` | `View/SwiftUI/ProjectLibraryView.swift`, `View/ProjectListContexMenu/ProjectListMenu/ProjectListMenu.swift`, `Modal/ProjectInfo/ProjectInfo+Commands.swift`, `Utils/AppUtils.swift` |
+| Status menu | `Controller/ProjectListStatusBarMenuController/` | `AppDelegate.swift`, `Controller/AppWindowRouter.swift`, context-menu controller, project manager |
+| Custom actions | `Controller/CustomActionsController.swift`, `View/SwiftUI/CustomActionsView.swift` | `Modal/ProjectInfo/CustomMenuScript.swift`, `ProjectInfo+CustomActions.swift` in the same model folder |
 | Project metadata/order | `Modal/ProjectInfo/` | `PackageManifestReader.swift`, `ProjectOrdering.swift`, `ProjectInfo.swift`, project manager |
-| Settings/tool discovery | `Controller/MainSettingsVC/` | `Modal/MainSettings/`, `Controller/MainSettingsWC.swift` |
-| Project windows/navigation | `Controller/ToolsOutlineWC.swift`, `Controller/ToolsOutlineVC/` | `Controller/ProjectTabViewController/`, `Modal/MenuNode.swift` |
-| System diagnostics | `Controller/SystemInfoVC/`, `View/SystemInfoView/` | `Modal/SystemDiagnostics.swift`, `Utils/SystemDiagnosticsScanner.swift` |
-| Project inspector | `Controller/ProjectInfoVC/`, `View/ProjectInfoPanel.swift` | `Modal/ProjectMetadata.swift` |
-| Command tools | `Controller/ToolCommandVC.swift`, matching NPM/Yarn/ADB/build/Scrcpy/Keytool/Bundletool controllers | `Modal/*ToolPolicy.swift`, `Modal/KeytoolPolicy.swift`, `Modal/BundletoolPolicy.swift`, `Utils/StreamingToolRunner.swift`, `View/ToolConsoleView.swift` |
-| Launch at login | `Controller/MainSettingsVC/`, `View/LoginSettingsView.swift` | `Utils/LoginItemService.swift`, login-state types in `Modal/MainSettings/MainSettings.swift` |
-| Individual tools | Matching feature folder in `Controller/` | Many modules are placeholders; inspect the implementation before claiming support |
-| UI resources | `Base.lproj/Main.storyboard`, `View/**/*.xib`, `Assets.xcassets/` | Search identifiers/connections before reading large resource files |
-| Persistence | `Extensions/PlistStorable.swift` | `Modal/ProjectInfo/`, `Modal/MainSettings/`; preserve existing coding keys |
+| Settings/tool discovery | `Controller/SettingsController.swift`, `View/SwiftUI/SettingsView.swift` | `Modal/MainSettings/`, `Utils/LoginItemService.swift` |
+| Project windows/navigation | `Controller/ToolsOutlineWC.swift`, `Controller/ProjectWorkspaceController.swift` | `View/SwiftUI/ProjectWorkspaceView.swift` |
+| System diagnostics | `Controller/SystemDiagnosticsController.swift`, `View/SwiftUI/SystemInfoSwiftUIView.swift` | `Modal/SystemDiagnostics.swift`, `Utils/SystemDiagnosticsScanner.swift` |
+| Project inspector | `Controller/ProjectInfoController.swift`, `View/SwiftUI/ProjectInfoSwiftUIView.swift` | `Modal/ProjectMetadata.swift` |
+| Main window standalone tools | `Controller/AppWindowRouter.swift` | `View/SwiftUI/ProjectLibraryView.swift` (Tools menu and tool view) |
+| Command tools (NPM/Yarn/Build/ADB/Scrcpy/Keytool/Bundletool) | `Controller/ToolSessionController.swift`, `Controller/ToolSessionFactory.swift` | `View/SwiftUI/ToolConsoleSwiftUIView.swift`, `Modal/*ToolPolicy.swift`, `Modal/KeytoolPolicy.swift`, `Modal/BundletoolPolicy.swift`, `Utils/StreamingToolRunner.swift` |
+| Design tokens | `View/SwiftUI/DesignTokens.swift` | `Assets.xcassets/` |
+| Placeholder tools | `View/SwiftUI/ProjectWorkspaceView.swift` (`ToolPlaceholderView`) | `Apk tool`, `FCM Notification`, `Decrypt IAP Receipt` remain unimplemented baseline placeholders |
+| Persistence | `Extensions/PlistStorable.swift` | `Modal/ProjectInfo/`, `Modal/MainSettings/`; preserve existing coding keys and `RNGUI_SUPPORT_DIR` override |
 
 Root-level tooling:
 
-- `ReactNativeGUITools.xcodeproj/project.pbxproj`: file membership/build settings;
-  inspect relevant entries rather than the entire file.
+- `ReactNativeGUITools.xcodeproj/project.pbxproj`: file membership/build settings for `ReactNativeGUITools` and `ReactNativeGUIToolsUITests`.
+- `ReactNativeGUITools.xcodeproj/xcshareddata/xcschemes/ReactNativeGUITools.xcscheme`: shared build/test scheme.
 - `scripts/test_mvc.py`: dependency checks and standalone Swift regression runner.
-- `Tests/MVCRegressionTests.swift`: model, persistence, menu, and cell checks.
-- [Validation commands](validation.md) and [issue workflow](github.md): load only
-  for the corresponding work. Read full GitHub findings live when needed; this map
-  intentionally does not cache changing issue status.
+- `Tests/MVCRegressionTests.swift`, `Tests/UIVerification.swift`, `Tests/FeatureUIVerification.swift`: model, persistence, menu, and SwiftUI controller checks.
+- `ReactNativeGUIToolsUITests/ReactNativeGUIToolsUITests.swift`: macOS XCUITest end-to-end journeys.
+- [Validation commands](validation.md) and [issue workflow](github.md): load only for the corresponding work.

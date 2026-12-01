@@ -1,0 +1,318 @@
+//
+//  ToolSessionController.swift
+//  ReactNativeGUITools
+//
+
+import AppKit
+import Combine
+import Foundation
+
+enum ToolRunPhase: Equatable {
+    case idle
+    case running
+    case succeeded
+    case failed(Int32)
+    case cancelled
+}
+
+enum ToolSessionScope {
+    case project(
+        operations: (ProjectInfo) throws -> [ToolOperation],
+        plan: (String, [String: String], ProjectInfo) throws -> ToolPlan
+    )
+    case standalone(
+        operations: () throws -> [ToolOperation],
+        plan: (String, [String: String]) throws -> ToolPlan
+    )
+
+    func bind(to project: ProjectInfo?) -> (
+        operations: () throws -> [ToolOperation],
+        plan: (String, [String: String]) throws -> ToolPlan
+    )? {
+        switch self {
+        case let .standalone(operations, plan):
+            return (operations, plan)
+        case let .project(operations, plan):
+            guard let project = project else { return nil }
+            return ({ try operations(project) }, { try plan($0, $1, project) })
+        }
+    }
+}
+
+@MainActor
+final class ToolSessionController: ObservableObject {
+    let title: String
+    let subtitle: String
+
+    @Published var projectInfo: ProjectInfo? {
+        didSet {
+            if oldValue?.id != projectInfo?.id || oldValue?.path != projectInfo?.path {
+                cancel()
+                onProjectChanged?()
+                reloadOperations()
+            }
+        }
+    }
+
+    @Published private(set) var operations: [ToolOperation] = []
+    @Published var selectedOperationID: String? {
+        didSet {
+            guard selectedOperationID != oldValue else { return }
+            syncFieldsForSelectedOperation()
+        }
+    }
+    @Published private(set) var activeFields: [ToolField] = []
+    @Published var fieldValues: [String: String] = [:]
+    @Published private(set) var consoleText: String = ""
+    @Published private(set) var statusText: String = "Select a project."
+    @Published private(set) var runPhase: ToolRunPhase = .idle
+    @Published private(set) var isRunning: Bool = false
+    @Published private(set) var canRun: Bool = false
+    @Published private(set) var resultHeaders: [String] = []
+    @Published private(set) var resultRows: [[String]] = []
+    @Published private(set) var runButtonTitle: String = "Run"
+    @Published private(set) var cancelButtonTitle: String = "Cancel"
+
+    var openOutputDirectory: (String) -> Bool = { NSWorkspace.shared.open(URL(fileURLWithPath: $0)) }
+    var makeRunner: () -> ToolRunning = { StreamingToolRunner() }
+
+    private let scope: ToolSessionScope
+    private let readyStatusProvider: () -> String
+    private let buttonTitlesProvider: (String) -> (run: String, cancel: String)
+    private let onProjectChanged: (() -> Void)?
+    private let onDidComplete: ((String, ToolRunResult, ToolSessionController) -> Void)?
+
+    private var runner: ToolRunning?
+    private var token = UUID()
+    private var logData = Data()
+
+    init(
+        title: String,
+        subtitle: String,
+        scope: ToolSessionScope,
+        readyStatus: @escaping () -> String = { "Ready. Commands run in the selected project." },
+        buttonTitles: @escaping (String) -> (run: String, cancel: String) = { _ in ("Run", "Cancel") },
+        onProjectChanged: (() -> Void)? = nil,
+        onDidComplete: ((String, ToolRunResult, ToolSessionController) -> Void)? = nil
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.scope = scope
+        self.readyStatusProvider = readyStatus
+        self.buttonTitlesProvider = buttonTitles
+        self.onProjectChanged = onProjectChanged
+        self.onDidComplete = onDidComplete
+    }
+
+    func reloadOperations() {
+        let id = UUID()
+        token = id
+        guard let context = scope.bind(to: projectInfo) else {
+            operations = []
+            activeFields = []
+            statusText = "Open a project first."
+            canRun = false
+            return
+        }
+
+        let provider = context.operations
+        statusText = "Loading operations…"
+        canRun = false
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let result = Result { try provider() }
+            DispatchQueue.main.async {
+                guard let self = self, self.token == id else { return }
+                switch result {
+                case .success(let loaded):
+                    let previous = self.selectedOperationID
+                    self.operations = loaded
+                    if let previous = previous, loaded.contains(where: { $0.id == previous }) {
+                        self.selectedOperationID = previous
+                    } else {
+                        self.selectedOperationID = loaded.first?.id
+                    }
+                    self.syncFieldsForSelectedOperation()
+                    self.statusText = self.readyStatusProvider()
+                    self.canRun = !self.isRunning && self.selectedOperationID != nil
+                case .failure(let error):
+                    self.operations = []
+                    self.activeFields = []
+                    self.statusText = error.localizedDescription
+                    self.canRun = false
+                }
+            }
+        }
+    }
+
+    func selectOperation(_ id: String) {
+        guard operations.contains(where: { $0.id == id }) else { return }
+        selectedOperationID = id
+        syncFieldsForSelectedOperation()
+    }
+
+    func setValue(_ value: String, for fieldID: String) {
+        fieldValues[fieldID] = value
+    }
+
+    func value(for fieldID: String) -> String {
+        fieldValues[fieldID] ?? ""
+    }
+
+    private func syncFieldsForSelectedOperation() {
+        let opID = selectedOperationID ?? ""
+        let fields = operations.first(where: { $0.id == opID })?.fields ?? []
+        activeFields = fields
+        for field in fields {
+            switch field.kind {
+            case .choice(let choices):
+                let current = fieldValues[field.id]
+                if let current = current, choices.contains(current) {
+                    continue
+                }
+                fieldValues[field.id] = choices.contains(field.initial) ? field.initial : (choices.first ?? "")
+            default:
+                if fieldValues[field.id] == nil {
+                    fieldValues[field.id] = field.initial
+                }
+            }
+        }
+        let titles = buttonTitlesProvider(opID)
+        runButtonTitle = titles.run
+        cancelButtonTitle = titles.cancel
+        canRun = !isRunning && selectedOperationID != nil
+    }
+
+    func runOperation() {
+        guard runner == nil, canRun, let context = scope.bind(to: projectInfo),
+              let operation = selectedOperationID else { return }
+        do {
+            var submittedValues: [String: String] = [:]
+            for field in activeFields {
+                submittedValues[field.id] = fieldValues[field.id] ?? field.initial
+            }
+            let plan = try context.plan(operation, submittedValues)
+            guard !plan.commands.isEmpty else {
+                throw ToolInputError(message: "No commands to run.")
+            }
+
+            let activeRunner = makeRunner()
+            runner = activeRunner
+            let id = UUID()
+            token = id
+            logData = Data()
+            consoleText = ""
+            runPhase = .running
+            isRunning = true
+            canRun = false
+            statusText = "Running…"
+
+            activeRunner.run(plan, onOutput: { [weak self] data in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated {
+                        self?.appendStreamingData(data, token: id)
+                    }
+                } else {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.appendStreamingData(data, token: id)
+                    }
+                }
+            }, completion: { [weak self] result in
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated {
+                        self?.finishRun(result, operation: operation, plan: plan, token: id)
+                    }
+                } else {
+                    DispatchQueue.main.async { [weak self] in
+                        self?.finishRun(result, operation: operation, plan: plan, token: id)
+                    }
+                }
+            })
+        } catch {
+            statusText = error.localizedDescription
+        }
+    }
+
+    private func appendStreamingData(_ data: Data, token id: UUID) {
+        guard self.token == id else { return }
+        logData.append(data)
+        if logData.count > 1_000_000 {
+            logData.removeFirst(logData.count - 1_000_000)
+        }
+        consoleText = String(decoding: logData, as: UTF8.self)
+    }
+
+    private func finishRun(_ result: ToolRunResult, operation: String, plan: ToolPlan, token id: UUID) {
+        guard self.token == id else { return }
+        runner = nil
+        isRunning = false
+        canRun = selectedOperationID != nil
+        if result.cancelled {
+            runPhase = .cancelled
+            statusText = "Cancelled"
+        } else if result.exitCode == 0 {
+            runPhase = .succeeded
+            statusText = "Completed successfully"
+        } else {
+            runPhase = .failed(result.exitCode)
+            statusText = "Command failed (exit \(result.exitCode)). See output."
+        }
+        onDidComplete?(operation, result, self)
+        if result.exitCode == 0 && !result.cancelled, let output = plan.outputDirectory {
+            if !openOutputDirectory(output) {
+                statusText = "Build completed; unable to open the output directory."
+            }
+        }
+    }
+
+    func cancel() {
+        runner?.cancel()
+    }
+
+    func showRows(headers: [String], rows: [[String]]) {
+        resultHeaders = headers
+        resultRows = rows
+    }
+
+    func appendConsole(_ text: String) {
+        logData.append(Data(text.utf8))
+        if logData.count > 1_000_000 {
+            logData.removeFirst(logData.count - 1_000_000)
+        }
+        consoleText = String(decoding: logData, as: UTF8.self)
+    }
+
+    func clearConsole() {
+        logData = Data()
+        consoleText = ""
+    }
+
+    func copyConsoleOutput() {
+        guard !consoleText.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(consoleText, forType: .string)
+    }
+
+    func setStatus(_ message: String) {
+        statusText = message
+    }
+
+    func browseFile(for fieldID: String, save: Bool) {
+        let panel: NSSavePanel = save ? NSSavePanel() : NSOpenPanel()
+        if let openPanel = panel as? NSOpenPanel {
+            openPanel.canChooseFiles = true
+            openPanel.canChooseDirectories = false
+            openPanel.allowsMultipleSelection = false
+        }
+        panel.begin { [weak self] result in
+            guard result == .OK, let path = panel.url?.path else { return }
+            Task { @MainActor [weak self] in
+                self?.setValue(path, for: fieldID)
+            }
+        }
+    }
+
+    deinit {
+        runner?.cancel()
+    }
+}

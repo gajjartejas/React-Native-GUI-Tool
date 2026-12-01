@@ -1,6 +1,7 @@
 import Cocoa
+import SwiftUI
 
-/// Runs real storyboard controllers against temporary data; never drives other apps.
+/// Runs real SwiftUI views and controllers against temporary data; never drives other apps.
 @MainActor
 enum UIVerification {
     static func run(issue: String, output: URL) throws {
@@ -17,13 +18,17 @@ enum UIVerification {
         }
         let manager = ProjectInfoManager.shared
         manager.append(contentsOf: projects)
-        let storyboard = NSStoryboard(name: "Main", bundle: .main)
-        let window = storyboard.instantiateController(withIdentifier: "MainProjectListWC") as! MainProjectListWC
-        window.showWindow(nil)
-        let controller = window.contentViewController as! MainProjectListVC
-        _ = controller.view
+        let libraryController = ProjectLibraryController()
+        libraryController.onOpenProject = { project, tab in
+            ToolsOutlineWC.show(project: project, selectingTab: tab)
+        }
+        let host = NSHostingController(rootView: ProjectLibraryView(controller: libraryController))
+        let window = NSWindow(contentViewController: host)
+        window.setContentSize(NSSize(width: 480, height: 520))
+        window.makeKeyAndOrderFront(nil)
+        _ = host.view
         if ["89", "91", "92", "66", "94", "93", "95", "98", "97"].contains(issue) {
-            try FeatureUIVerification.run(issue: issue, project: projects[0], root: root, storyboard: storyboard, output: output)
+            try FeatureUIVerification.run(issue: issue, project: projects[0], root: root, output: output)
             return
         }
         if issue == "67" {
@@ -42,60 +47,54 @@ enum UIVerification {
             NSStatusBar.system.removeStatusItem(status.statusBarItem)
             return
         } else if issue == "101" {
-            controller.projectSearchTextField.stringValue = "Alpha"
-            manager.searchBy("Alpha", type: .list)
-            controller.sortByNameAction(NSMenuItem())
-            precondition(controller.projectInfos.map(\.id) == ["alpha"])
+            libraryController.setSearchQuery("Alpha")
+            libraryController.sort(by: .name)
+            precondition(libraryController.items.map(\.id) == ["alpha"])
             precondition(ProjectInfo.readArrayFromStorage()?.count == 2)
-            controller.projectSearchTextField.stringValue = ""
-            manager.clearSearch(type: .list)
-            precondition(controller.projectInfos.map(\.id) == ["alpha", "beta"])
+            libraryController.clearSearch()
+            precondition(libraryController.items.map(\.id) == ["alpha", "beta"])
         } else if issue == "104" {
-            let editor = storyboard.instantiateController(withIdentifier: "AddCustomActionVC") as! AddCustomActionVC
-            editor.projectInfo = projects[0]
-            _ = editor.view
-            editor.menuNameTextField.stringValue = "Quoted command"
-            editor.scriptTextField.stringValue = "printf \"hello\\n\""
-            let command = projects[0].terminalCommand(.custom(editor.scriptTextField.stringValue))
+            let actionsController = CustomActionsController()
+            actionsController.projectInfo = projects[0]
+            actionsController.beginAdd()
+            actionsController.editorName = "Quoted command"
+            actionsController.editorScript = "printf \"hello\\n\""
+            let command = projects[0].terminalCommand(.custom(actionsController.editorScript))
             let result = try fixtureShell(command)
             precondition(result == "hello\n")
             var error: NSDictionary?
             precondition(NSAppleScript(source: terminalAppleScriptSource(command: command))!.compileAndReturnError(&error))
+            let editor = NSHostingController(rootView: CustomActionEditorSheet(controller: actionsController))
             let editorWindow = NSWindow(contentViewController: editor)
             editorWindow.makeKeyAndOrderFront(nil)
             try snapshot(editor.view, to: output)
             print("PASS: custom command executed and Terminal AppleScript compiled; screenshot \(output.path)")
             return
         } else if issue == "87" {
-            let settings = storyboard.instantiateController(withIdentifier: "MainSettingsVC") as! MainSettingsVC
-            _ = settings.view
+            let sc = SettingsController()
+            let host = NSHostingController(rootView: SettingsView(controller: sc))
+            _ = host.view
             let editor = PathVersion(path: "/Fixture/Editor.app", version: "1", bundleId: .vscode)
             let xcode = PathVersion(path: "/Fixture/Xcode.app", version: "16", bundleId: .xcode)
             let android = PathVersion(path: "/Fixture/Android Studio.app", version: "2025", bundleId: .androidStudio)
-            func select(_ popup: NSPopUpButton, _ item: PathVersion) {
-                popup.removeAllItems()
-                popup.addItem(withTitle: item.description)
-                popup.lastItem?.representedObject = item
-            }
-            select(settings.codeEditorPathPopupMenu, editor)
-            settings.codeEditorPopUpButtonSelectionChanged(settings.codeEditorPathPopupMenu)
-            settings.codeEditorPathPopupMenu.removeAllItems()
-            select(settings.xcodePathPopupMenu, xcode)
-            settings.xcodePopUpButtonSelectionChanged(settings.xcodePathPopupMenu)
-            select(settings.androidStudioPopupMenu, android)
-            settings.androidStudioPopUpButtonSelectionChanged(settings.androidStudioPopupMenu)
+            sc.setInstalledTools(codeEditors: [editor], xcodeVersions: [xcode], androidStudios: [android])
+            sc.selectCodeEditor(path: editor.path)
+            sc.setInstalledTools(codeEditors: [])
+            sc.selectXcode(path: xcode.path)
+            sc.selectAndroidStudio(path: android.path)
             let saved = MainSettings.readFromStorage()!
             precondition(saved.defaultCodeEditor?.path == editor.path)
-            precondition(saved.defaultXcodePath?.path == xcode.path && settings.xcodePathLabel.stringValue == xcode.path)
-            precondition(saved.defaultAndroidStudio?.path == android.path && settings.androidStudioPathLabel.stringValue == android.path)
-            settings.xcodePathPopupMenu.removeAllItems()
-            settings.xcodePopUpButtonSelectionChanged(settings.xcodePathPopupMenu)
+            precondition(saved.defaultXcodePath?.path == xcode.path && sc.selectedXcodePath == xcode.path)
+            precondition(saved.defaultAndroidStudio?.path == android.path && sc.selectedAndroidStudioPath == android.path)
+            sc.setInstalledTools(xcodeVersions: [])
+            sc.selectXcode(path: "")
             precondition(MainSettings.readFromStorage()?.defaultXcodePath?.path == xcode.path)
-            select(settings.xcodePathPopupMenu, xcode)
-            settings.tabView.selectTabViewItem(withIdentifier: "Locations")
-            let settingsWindow = NSWindow(contentViewController: settings)
+            sc.setInstalledTools(xcodeVersions: [xcode])
+            sc.selectedTab = .locations
+            let settingsWindow = NSWindow(contentViewController: host)
+            settingsWindow.setContentSize(NSSize(width: 560, height: 440))
             settingsWindow.makeKeyAndOrderFront(nil)
-            try snapshot(settings.view, to: output)
+            try snapshot(host.view, to: output)
             print("PASS: settings select and persist each tool independently; empty selection is safe; screenshot \(output.path)")
             return
         } else if issue == "88" {
@@ -130,50 +129,47 @@ enum UIVerification {
             let delta = ProjectInfo(id: "delta", path: root.appendingPathComponent("Delta").path)
             delta.name = "Delta"
             var prompts = 0
-            precondition(controller.importProjects([gamma, delta, gamma], at: 0, confirmDuplicate: { _ in prompts += 1; return false }))
+            precondition(libraryController.importProjects([gamma, delta, gamma], at: 0, confirmDuplicate: { _ in prompts += 1; return false }))
             precondition(prompts == 0 && manager.get(type: .all).map(\.id) == ["gamma", "delta", "beta", "alpha"])
             let duplicate = ProjectInfo(id: "duplicate", path: projects[0].path)
             let epsilon = ProjectInfo(id: "epsilon", path: root.appendingPathComponent("Epsilon").path)
             epsilon.name = "Epsilon"
-            precondition(controller.importProjects([duplicate, epsilon], at: 0, confirmDuplicate: { _ in
+            precondition(libraryController.importProjects([duplicate, epsilon], at: 0, confirmDuplicate: { _ in
                 prompts += 1
                 precondition(manager.get(type: .all).count == 4, "Mutated before duplicate validation finished")
                 return false
             }))
             precondition(prompts == 1 && manager.get(type: .all).first?.id == "epsilon")
-            precondition(controller.importProjects([duplicate], at: 0, confirmDuplicate: { _ in true }))
+            precondition(libraryController.importProjects([duplicate], at: 0, confirmDuplicate: { _ in true }))
             precondition(manager.get(type: .all).filter { $0.path == duplicate.path }.count == 2)
             precondition(ProjectInfo.readArrayFromStorage()?.count == 6)
             print("PASS: fresh batch, repeated input, cancel/accept existing duplicate, and atomic persistence")
         } else if issue == "103" {
             projects[0].appendCustomScript(try .validated(name: "Beta action", script: "printf beta"))
             projects[1].appendCustomScript(try .validated(name: "Alpha action", script: "printf alpha"))
-            controller.projectListMenu(didSelectOpenMenuItem: NSMenuItem(), at: 0)
+            libraryController.openProject(id: libraryController.items[0].id)
             let beta = NSWindowController.getAllControllers().compactMap { $0 as? ToolsOutlineWC }.first!
             precondition(beta.projectInfo?.id == "beta")
-            controller.projectSearchTextField.stringValue = "Alpha"
-            manager.searchBy("Alpha", type: .list)
-            controller.projectListMenu(didSelectOpenMenuItem: NSMenuItem(), at: 0)
+            libraryController.setSearchQuery("Alpha")
+            libraryController.openProject(id: libraryController.items[0].id)
             let windows = NSWindowController.getAllControllers().compactMap { $0 as? ToolsOutlineWC }
             precondition(windows.count == 2)
             let alpha = windows.first { $0.projectInfo?.id == "alpha" }!
-            controller.projectListMenu.setClickedRow(0)
-            controller.projectListMenu.customActionsEdit(NSMenuItem())
-            let split = alpha.contentViewController as! NSSplitViewController
-            let tabs = split.children[1] as! ProjectTabViewController
-            precondition(tabs.projectInfo?.id == "alpha" && tabs.selectedTabViewItemIndex == 12)
-            let actions = tabs.children[12] as! CustomActionsVC
-            precondition(actions.projectInfo?.customMenuScripts?.first?.name == "Alpha action")
+            let alphaProject = manager.project(withID: "alpha")!
+            libraryController.openProject(id: alphaProject.id, selectingTab: 12)
+            precondition(alpha.workspaceController?.projectInfo.id == "alpha" && alpha.workspaceController?.selectedTab == .customActions)
+            precondition(alpha.workspaceController?.customActionsController.scripts.first?.name == "Alpha action")
+            precondition(beta.workspaceController?.selectedTab == .projectInfo)
             let status = ProjectListStatusBarMenuController(projectInfos: manager.get(type: .menu))
             status.projectListMenu(didSelectOpenMenuItem: NSMenuItem(), at: 0)
             precondition(NSWindowController.getAllControllers().compactMap { $0 as? ToolsOutlineWC }.count == 2)
             NSStatusBar.system.removeStatusItem(status.statusBarItem)
-            manager.clearSearch(type: .list)
-            manager.sorted(by: .name)
-            controller.projectListMenu(didSelectOpenMenuItem: NSMenuItem(), at: 1)
+            libraryController.clearSearch()
+            libraryController.sort(by: .name)
+            libraryController.openProject(id: libraryController.items[1].id)
             precondition(ToolsOutlineWC.show(project: projects[0]) === beta)
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
-            try snapshot(split.view, to: output)
+            try snapshot(alpha.contentViewController!.view, to: output)
             print("PASS: filtered row collision creates distinct windows; status/menu/sort reuse stable IDs; screenshot \(output.path)")
             return
         } else if issue == "105" {
@@ -201,19 +197,20 @@ enum UIVerification {
             let external = root.appendingPathComponent("Beta-other/task's script.sh")
             try FileManager.default.createDirectory(at: external.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("#!/bin/sh\nprintf external".utf8).write(to: external)
-            let editor = storyboard.instantiateController(withIdentifier: "AddCustomActionVC") as! AddCustomActionVC
-            editor.projectInfo = projects[0]
-            _ = editor.view
-            editor.menuNameTextField.stringValue = "External sibling script"
-            editor.scriptTextField.stringValue = projects[0].customScriptPath(for: external.path)
-            precondition(editor.scriptTextField.stringValue == external.path)
-            let action = try ProjectInfo.CustomMenuScript.validated(name: editor.menuNameTextField.stringValue, script: editor.scriptTextField.stringValue)
+            let actionsController = CustomActionsController()
+            actionsController.projectInfo = projects[0]
+            actionsController.beginAdd()
+            actionsController.editorName = "External sibling script"
+            actionsController.editorScript = projects[0].customScriptPath(for: external.path)
+            precondition(actionsController.editorScript == external.path)
+            precondition(actionsController.saveEditor())
+            let action = projects[0].customMenuScripts!.first!
             precondition(action.isFileScript)
-            projects[0].appendCustomScript(action)
-            manager.update(with: projects[0])
             precondition(ProjectInfo.readArrayFromStorage()?.first?.customMenuScripts?.first?.script == external.path)
             let command = projects[0].terminalCommand(.customFile(action.script))
             precondition(command.hasSuffix(shellQuoted(external.path)))
+            actionsController.beginEdit(id: action.id)
+            let editor = NSHostingController(rootView: CustomActionEditorSheet(controller: actionsController))
             let editorWindow = NSWindow(contentViewController: editor)
             editorWindow.makeKeyAndOrderFront(nil)
             try snapshot(editor.view, to: output)
@@ -232,18 +229,19 @@ enum UIVerification {
             print("PASS: valid manifest metadata rendered; stdout/stderr captured by runner; screenshot \(output.path)")
             return
         } else if issue == "90" {
-            let system = storyboard.instantiateController(withIdentifier: "SystemInfoVC") as! SystemInfoVC
+            let dc = SystemDiagnosticsController()
             let first = ControlledDiagnosticsScanner()
             let second = ControlledDiagnosticsScanner()
             var scanners: [SystemDiagnosticsScanning] = [first, second]
-            system.makeScanner = { scanners.removeFirst() }
+            dc.makeScanner = { scanners.removeFirst() }
             var copied = ""
-            system.writeReportToPasteboard = { copied = $0 }
-            let systemView = system.view as! SystemInfoView
-            precondition(!systemView.copyButton.isEnabled)
-            systemView.refreshButton.performClick(nil)
-            precondition(!systemView.refreshButton.isEnabled && !systemView.copyButton.isEnabled)
-            system.refreshDiagnostics()
+            dc.writeReportToPasteboard = { copied = $0 }
+            let host = NSHostingController(rootView: SystemInfoSwiftUIView(controller: dc))
+            _ = host.view
+            precondition(!dc.canCopy)
+            dc.refreshDiagnostics()
+            precondition(dc.isScanning && !dc.canCopy)
+            dc.refreshDiagnostics()
             precondition(first.cancellations == 1)
             let fixture = SystemDiagnosticsReport(results: [
                 .init(title: "macOS", status: .available, detail: "macOS fixture"),
@@ -261,38 +259,38 @@ enum UIVerification {
                 .init(title: "Android SDK / ANDROID_HOME", status: .available, detail: "~/Library/Android/sdk\nPlatforms: android-35\nBuild tools: 35.0.0")
             ])
             first.finish(SystemDiagnosticsReport(results: []))
-            precondition(!systemView.refreshButton.isEnabled, "Stale completion replaced active scan")
+            precondition(dc.isScanning, "Stale completion replaced active scan")
             second.finish(fixture)
-            precondition(systemView.reportTextView.string == fixture.text && systemView.copyButton.isEnabled && systemView.refreshButton.isEnabled)
-            systemView.copyButton.performClick(nil)
+            precondition(dc.reportText == fixture.text && dc.canCopy && !dc.isScanning)
+            dc.copyDiagnostics()
             precondition(copied == fixture.text)
-            let systemWindow = NSWindow(contentViewController: system)
+            let systemWindow = NSWindow(contentViewController: host)
             systemWindow.setContentSize(NSSize(width: 760, height: 900))
             systemWindow.makeKeyAndOrderFront(nil)
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
-            precondition(!systemView.hasAmbiguousLayout)
-            try snapshot(systemView, to: output)
+            precondition(!host.view.hasAmbiguousLayout)
+            try snapshot(host.view, to: output)
             systemWindow.setContentSize(NSSize(width: 450, height: 500))
-            systemView.layoutSubtreeIfNeeded()
-            precondition(!systemView.hasAmbiguousLayout)
+            host.view.layoutSubtreeIfNeeded()
+            precondition(!host.view.hasAmbiguousLayout)
             let third = ControlledDiagnosticsScanner()
-            system.makeScanner = { third }
-            systemView.refreshButton.performClick(nil)
-            system.viewDidDisappear()
-            precondition(third.cancellations == 1 && systemView.refreshButton.isEnabled)
+            dc.makeScanner = { third }
+            dc.refreshDiagnostics()
+            dc.cancelActiveScan()
+            precondition(third.cancellations == 1 && !dc.isScanning)
             third.finish(SystemDiagnosticsReport(results: []))
-            precondition(systemView.reportTextView.string == fixture.text, "Hidden screen accepted cancelled output")
+            precondition(dc.reportText == fixture.text, "Hidden screen accepted cancelled output")
             if let home = ProcessInfo.processInfo.environment["RNGUI_LIVE_DIAGNOSTICS_HOME"] {
                 _ = try SystemDiagnosticsTests.liveScan(home: home)
             }
-            print("PASS: System Info storyboard, Refresh/Copy actions, scan state, stale callback, and resizing; screenshot \(output.path)")
+            print("PASS: System Info SwiftUI, Refresh/Copy actions, scan state, stale callback, and resizing; screenshot \(output.path)")
             return
         } else {
             fatalError("Unsupported UI verification issue \(issue)")
         }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
-        try snapshot(controller.view, to: output)
-        print("PASS: storyboard UI verification #\(issue); screenshot \(output.path)")
+        try snapshot(host.view, to: output)
+        print("PASS: SwiftUI verification #\(issue); screenshot \(output.path)")
         window.close()
     }
 

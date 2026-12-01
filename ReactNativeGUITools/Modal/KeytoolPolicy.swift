@@ -1,14 +1,14 @@
 import Foundation
 
 enum KeytoolPolicy {
-    static func operations(project: ProjectInfo) -> [ToolOperation] {
+    static func operations() -> [ToolOperation] {
         let store = ToolField(id: "keystore", label: "Keystore file", kind: .openFile)
         let password = ToolField(id: "storepass", label: "Store password", kind: .password)
         let alias = ToolField(id: "alias", label: "Key alias", initial: "release")
         return [
             .init(id: "version", title: "Check keytool / JDK", fields: []),
             .init(id: "generate", title: "Generate keystore / key pair", fields: [
-                .init(id: "keystore", label: "New keystore path", kind: .saveFile, initial: project.path + "/release.p12"), alias, password,
+                .init(id: "keystore", label: "New keystore path", kind: .saveFile), alias, password,
                 .init(id: "keypass", label: "Key password (blank = store)", kind: .password),
                 .init(id: "type", label: "Keystore format", kind: .choice(["PKCS12", "JKS"])),
                 .init(id: "years", label: "Validity (years)", initial: "25"),
@@ -34,7 +34,7 @@ enum KeytoolPolicy {
               let data = Data(base64Encoded: String(output[begin.upperBound..<end.lowerBound]), options: .ignoreUnknownCharacters), !data.isEmpty else { throw ToolInputError(message: "Certificate output was not valid PEM.") }
         return data
     }
-    static func plan(operation: String, values: [String: String], project: ProjectInfo) throws -> ToolPlan {
+    static func plan(operation: String, values: [String: String], workingDirectory: String = NSHomeDirectory()) throws -> ToolPlan {
         var env: [String: String] = [:]
         var args: [String]
         var newFiles: [String] = []
@@ -77,6 +77,6 @@ enum KeytoolPolicy {
             }
         default: throw ToolInputError(message: "Choose a keytool operation.")
         }
-        return .init(commands: [.init(executable: "keytool", arguments: args, directory: project.path, environment: env, newFiles: newFiles)])
+        return .init(commands: [.init(executable: "keytool", arguments: args, directory: workingDirectory, environment: env, newFiles: newFiles)])
     }
 }

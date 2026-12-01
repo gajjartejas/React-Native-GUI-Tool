@@ -37,6 +37,7 @@ extension ProjectListStatusBarMenuController: ProjectListMenuDelegate {
     }
 
     func projectListMenu(didSelectRenameMenuItem menuItem: NSMenuItem, at row: Int) {
+        guard projectInfos.indices.contains(row) else { return }
         let projectInfo = projectInfos[row]
         let projectName = (projectInfo.name ?? "")
 

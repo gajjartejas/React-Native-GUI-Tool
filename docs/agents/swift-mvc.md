@@ -12,10 +12,10 @@ If strict compliance requires a broader change, report that scope before doing i
 
 | Layer | Location | Responsibilities |
 | --- | --- | --- |
-| Model | `ReactNativeGUITools/Modal/` | Domain entities, validation, project/settings state, parsing, persistence, and model managers. The existing spelling `Modal` means Model here; do not rename it without a dedicated migration. |
-| View | `ReactNativeGUITools/View/`, storyboards, XIBs, assets | Layout, drawing, accessibility, display of supplied values, and forwarding user intent. |
-| Controller | `ReactNativeGUITools/Controller/` | AppKit lifecycle, input collection, model calls, rendering model results, window/sheet presentation, and table/outline delegate/data-source adaptation. |
-| Shared infrastructure | `ReactNativeGUITools/Utils/`, `Extensions/` | Focused reusable platform/I/O adapters and type extensions; never a second source of application state or a dumping ground for feature logic. |
+| Model | `ReactNativeGUITools/Modal/` | Domain entities, validation, project/settings state, parsing, persistence, and model managers. Foundation-only (`AppKit`/`Cocoa`/`SwiftUI` imports forbidden). The existing spelling `Modal` means Model here. |
+| View | `ReactNativeGUITools/View/SwiftUI/`, `View/`, `Assets.xcassets/` | SwiftUI declarative rendering, design tokens, accessibility, display of supplied values, and forwarding user intent. |
+| Controller | `ReactNativeGUITools/Controller/` | `@MainActor` `ObservableObject` controllers, window routing, input collection, model calls, sheet/panel presentation, and AppKit window/menu coordination. |
+| Shared infrastructure | `ReactNativeGUITools/Utils/`, `Extensions/` | Focused reusable platform/I/O adapters (`StreamingToolRunner`, `SystemDiagnosticsScanner`, `LoginItemService`, `LibraryWindowAdapter`, `PlistStorable`) and type extensions; never a second source of application state. |
 
 - Models must not own or manipulate views, windows, menus, outlets, or controllers.
   Prefer Foundation-only domain code; put AppKit presentation and integration

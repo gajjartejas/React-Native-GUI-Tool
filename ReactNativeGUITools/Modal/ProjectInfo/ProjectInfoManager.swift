@@ -82,6 +82,27 @@ class ProjectInfoManager {
         publishChanges()
     }
 
+    func project(withID id: String) -> ProjectInfo? {
+        projectInfosAll.first { $0.id == id }
+    }
+
+    @discardableResult
+    func remove(id: String) -> Bool {
+        let before = projectInfosAll.count
+        projectInfosAll.removeAll { $0.id == id }
+        guard projectInfosAll.count != before else { return false }
+        publishChanges()
+        return true
+    }
+
+    @discardableResult
+    func rename(id: String, to proposedName: String) -> Bool {
+        guard let project = project(withID: id) else { return false }
+        guard project.rename(to: proposedName) else { return false }
+        publishChanges()
+        return true
+    }
+
     func append(_ projectInfo: ProjectInfo) {
         append(contentsOf: [projectInfo])
     }
@@ -94,6 +115,18 @@ class ProjectInfoManager {
 
     func clearSearch(type: UIType) {
         searchBy("", type: type)
+    }
+
+    @discardableResult
+    func move(id: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard listSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              id != targetID,
+              let source = projectInfosAll.firstIndex(where: { $0.id == id }),
+              let target = projectInfosAll.firstIndex(where: { $0.id == targetID }) else { return false }
+        let destination = after ? target + 1 : target
+        guard destination != source && destination != source + 1 else { return false }
+        move(fromOffsets: IndexSet(integer: source), toOffset: destination)
+        return true
     }
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {

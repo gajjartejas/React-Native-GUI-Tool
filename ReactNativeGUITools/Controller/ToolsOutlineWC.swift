@@ -6,17 +6,33 @@
 //
 
 import Cocoa
+import SwiftUI
 
 class ToolsOutlineWC: NSWindowController {
+    private(set) var workspaceController: ProjectWorkspaceController?
+
     var projectInfo: ProjectInfo? {
         didSet {
             window?.title = projectInfo?.name ?? "-"
-            if let splitVC = window?.contentViewController as? NSSplitViewController,
-               splitVC.children.indices.contains(1),
-               let projectTabVC = splitVC.children[1] as? ProjectTabViewController {
-                projectTabVC.projectInfo = projectInfo
+            if let projectInfo = projectInfo {
+                workspaceController?.projectInfo = projectInfo
             }
         }
+    }
+
+    convenience init(project: ProjectInfo) {
+        let workspace = ProjectWorkspaceController(projectInfo: project)
+        let host = NSHostingController(rootView: ProjectWorkspaceView(controller: workspace))
+        let window = NSWindow(contentViewController: host)
+        window.title = project.name ?? "-"
+        window.setContentSize(NSSize(width: 980, height: 680))
+        window.minSize = NSSize(width: 720, height: 500)
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        self.init(window: window)
+        self.workspaceController = workspace
+        self.projectInfo = project
+        window.delegate = self
+        track()
     }
 
     /// A row is a transient projection; a window belongs to a stable project ID.
@@ -27,14 +43,17 @@ class ToolsOutlineWC: NSWindowController {
         if let existing = controllers.compactMap({ $0 as? ToolsOutlineWC }).first(where: { $0.projectInfo?.id == project.id }) {
             controller = existing
         } else {
-            let storyboard = NSStoryboard(name: "Main", bundle: nil)
-            guard let created = storyboard.instantiateController(withIdentifier: "ToolsOutlineWC") as? ToolsOutlineWC else { return nil }
-            if let frame = controllers.first?.window?.frame { created.location = frame }
+            let created = ToolsOutlineWC(project: project)
+            if let frame = controllers.first?.window?.frame {
+                created.location = frame
+            }
             controller = created
         }
         controller.projectInfo = project
         controller.window?.makeKeyAndOrderFront(nil)
-        if let tab = tab { controller.selectTab(at: tab) }
+        if let tab = tab {
+            controller.selectTab(at: tab)
+        }
         NSApp.activate(ignoringOtherApps: true)
         return controller
     }
@@ -54,15 +73,7 @@ class ToolsOutlineWC: NSWindowController {
     }
 
     func selectTab(at index: Int) {
-        if let splitVC = window?.contentViewController as? NSSplitViewController {
-            if let toolsOutlineVC = splitVC.children.first as? ToolsOutlineVC {
-                toolsOutlineVC.selectNode(withIndex: index)
-            }
-            if splitVC.children.indices.contains(1),
-               let projectTabVC = splitVC.children[1] as? ProjectTabViewController {
-                projectTabVC.selectedTabViewItemIndex = index
-            }
-        }
+        workspaceController?.selectTab(index: index)
     }
 
     deinit {
@@ -72,6 +83,11 @@ class ToolsOutlineWC: NSWindowController {
 
 extension ToolsOutlineWC: NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        workspaceController?.cancelAllWork()
         return true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        workspaceController?.cancelAllWork()
     }
 }

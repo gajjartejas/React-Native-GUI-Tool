@@ -44,9 +44,8 @@ enum AdbToolPolicy {
         guard value.range(of: #"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$"#, options: .regularExpression) != nil else { throw ToolInputError(message: "Enter a valid Android application ID.") }
         return value
     }
-    static func plan(operation: String, values: [String: String], project: ProjectInfo, devices: [AdbDevice]) throws -> ToolPlan {
-        let directory = project.path
-        func command(_ args: [String]) -> ToolCommand { .init(executable: "adb", arguments: args, directory: directory) }
+    static func plan(operation: String, values: [String: String], workingDirectory: String = NSHomeDirectory(), devices: [AdbDevice]) throws -> ToolPlan {
+        func command(_ args: [String]) -> ToolCommand { .init(executable: "adb", arguments: args, directory: workingDirectory) }
         if operation == "devices" { return .init(commands: [command(["devices", "-l"])]) }
         if operation == "restart" { return .init(commands: [command(["kill-server"]), command(["start-server"])]) }
         if operation == "connect" {

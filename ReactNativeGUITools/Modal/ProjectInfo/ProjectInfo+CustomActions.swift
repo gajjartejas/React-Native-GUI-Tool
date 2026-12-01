@@ -41,6 +41,16 @@ extension ProjectInfo {
         return true
     }
 
+    func moveCustomScript(id: String, relativeTo targetID: String, after: Bool) -> Bool {
+        guard let scripts = customMenuScripts,
+              id != targetID,
+              let source = scripts.firstIndex(where: { $0.id == id }),
+              let target = scripts.firstIndex(where: { $0.id == targetID }) else { return false }
+        let insertionIndex = after ? target + 1 : target
+        let destination = source < insertionIndex ? insertionIndex - 1 : insertionIndex
+        return source != destination && moveCustomScript(from: source, to: destination)
+    }
+
     func customScriptPath(for selectedPath: String) -> String {
         let projectComponents = URL(fileURLWithPath: path).standardizedFileURL.pathComponents
         let selectedComponents = URL(fileURLWithPath: selectedPath).standardizedFileURL.pathComponents

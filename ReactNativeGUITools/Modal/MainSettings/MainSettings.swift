@@ -49,6 +49,11 @@ struct PathVersion: Codable {
     var version: String
     var bundleId: AppBundleIdentifier
 
+    var nameAndVersion: String {
+        let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        return version.isEmpty ? name : "\(name) (\(version))"
+    }
+
     var description: String {
         return "\(path)(\(version))"
     }
