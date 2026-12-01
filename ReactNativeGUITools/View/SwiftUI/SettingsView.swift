@@ -63,6 +63,7 @@ struct SettingsView: View {
                     .padding(.vertical, DesignTokens.Spacing.s)
                     .background(isSelected ? DesignTokens.Colors.accentSubtle : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.s))
+                    .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.s))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])

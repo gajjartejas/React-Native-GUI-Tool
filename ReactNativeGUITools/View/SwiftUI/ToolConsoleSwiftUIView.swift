@@ -170,6 +170,7 @@ struct ToolConsoleSwiftUIView: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.s)
                 .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tool.resultTable")
     }
 
@@ -210,6 +211,7 @@ struct ToolConsoleSwiftUIView: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.s)
                 .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
         )
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tool.parametersForm")
     }
 

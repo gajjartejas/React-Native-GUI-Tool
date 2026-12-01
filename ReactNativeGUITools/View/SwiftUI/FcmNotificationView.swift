@@ -306,6 +306,7 @@ struct FcmNotificationView: View {
         }
         .font(DesignTokens.Typography.itemTitle)
         .foregroundStyle(DesignTokens.Colors.textPrimary)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("fcm.advancedDisclosure")
     }
 

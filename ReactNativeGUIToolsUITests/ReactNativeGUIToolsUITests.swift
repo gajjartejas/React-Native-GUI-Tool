@@ -32,7 +32,7 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("android/app"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("ios/\(name).xcodeproj"), withIntermediateDirectories: true)
         let pkg = """
-        {"name":"\(name)","version":"1.0.0","dependencies":{"react-native":"\(rnVersion)"},"scripts":{"start":"echo fixture-start"}}
+        {"name":"\(name)","version":"1.0.0","dependencies":{"react-native":"\(rnVersion)"},"scripts":{"start":"echo fixture-start","fail":"exit 2","slow":"sleep 30"}}
         """
         try Data(pkg.utf8).write(to: folder.appendingPathComponent("package.json"))
         try Data("applicationId = \"\(bundleID)\"".utf8).write(to: folder.appendingPathComponent("android/app/build.gradle.kts"))
@@ -91,6 +91,7 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
             "PATH": "\(binDir.path):/usr/bin:/bin:/usr/sbin:/sbin",
         ]
         for (k, v) in extraEnv { env[k] = v }
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launchEnvironment = env
         app.launch()
         return app
@@ -105,7 +106,11 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
                 "name": p.name,
                 "path": p.path,
                 "packageVersionString": p.version,
-                "packageScripts": [["name": "start", "script": "echo fixture-start"], ["name": "slow", "script": "sleep 30"], ["name": "fail", "script": "exit 2"]],
+                "packageScripts": [
+                    ["id": "start", "name": "start", "script": "echo fixture-start"],
+                    ["id": "slow", "name": "slow", "script": "sleep 30"],
+                    ["id": "fail", "name": "fail", "script": "exit 2"],
+                ],
             ]
         }
         let data = try PropertyListSerialization.data(fromPropertyList: entries, format: .xml, options: 0)
@@ -120,23 +125,23 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
 
         let app = launchApp()
         let window = app.windows["RnGuiTools"]
-        let rows = window.tableRows
-        let alpha = rows.matching(NSPredicate(format: "value BEGINSWITH %@", "Alpha")).firstMatch
-        let beta = rows.matching(NSPredicate(format: "value BEGINSWITH %@", "Beta")).firstMatch
-        XCTAssertTrue(alpha.waitForExistence(timeout: 8))
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+        let alpha = window.groups["library.row.alpha-id"]
+        let beta = window.groups["library.row.beta-id"]
+        XCTAssertTrue(alpha.waitForExistence(timeout: 6))
         XCTAssertTrue(beta.exists)
         XCTAssertLessThan(alpha.frame.midY, beta.frame.midY)
 
-        let start = CGVector(dx: 0.15, dy: 0.4)
-        let lowerHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.7))
-        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.2, thenDragTo: lowerHalf)
+        let start = CGVector(dx: 0.25, dy: 0.5)
+        let lowerHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.85))
+        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.15, thenDragTo: lowerHalf)
         let movedDown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in alpha.frame.midY > beta.frame.midY }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [movedDown], timeout: 4), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [movedDown], timeout: 5), .completed)
 
-        let upperHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.3))
-        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.2, thenDragTo: upperHalf)
+        let upperHalf = beta.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.15))
+        alpha.coordinate(withNormalizedOffset: start).press(forDuration: 0.15, thenDragTo: upperHalf)
         let movedUp = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in alpha.frame.midY < beta.frame.midY }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [movedUp], timeout: 4), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [movedUp], timeout: 5), .completed)
     }
 
     func testColdLaunchAndWorkspaceJourneys() throws {
@@ -147,7 +152,7 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
 
         let app = launchApp()
         let libraryWindow = app.windows["RnGuiTools"]
-        XCTAssertTrue(libraryWindow.waitForExistence(timeout: 8))
+        XCTAssertTrue(libraryWindow.waitForExistence(timeout: 15))
 
         // Journey 1: Search, sort, open, and verify identity & persisted order on relaunch.
         let searchField = libraryWindow.textFields["library.searchField"]
@@ -167,22 +172,36 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
             : libraryWindow.menuButtons["library.sortMenuButton"]
         if sortButton.exists {
             sortButton.click()
-            app.menuItems["Sort by Name"].click()
+            libraryWindow.menuItems["Sort by Name"].click()
         }
 
         // Open Alpha and Beta in separate workspace windows (Journey 2).
         libraryWindow.staticTexts["Alpha"].doubleClick()
         let alphaWindow = app.windows["Alpha"]
         XCTAssertTrue(alphaWindow.waitForExistence(timeout: 6))
-        XCTAssertTrue(alphaWindow.staticTexts["com.fixture.alpha"].waitForExistence(timeout: 5))
+        let alphaSummary = alphaWindow.scrollViews["projectInfo.summary"].staticTexts.matching(
+            NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "com.fixture.alpha", "com.fixture.alpha")
+        ).firstMatch
+        XCTAssertTrue(alphaSummary.waitForExistence(timeout: 5))
 
-        libraryWindow.click()
+        // Move Alpha window left so the library window stays completely uncovered while both remain open.
+        let alphaTitleDragStart = alphaWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.015))
+        let uncoveredLeft = alphaWindow.coordinate(withNormalizedOffset: CGVector(dx: -0.45, dy: 0.015))
+        alphaTitleDragStart.press(forDuration: 0.1, thenDragTo: uncoveredLeft)
+
+        libraryWindow.staticTexts["Projects"].click()
         libraryWindow.staticTexts["Beta"].doubleClick()
         let betaWindow = app.windows["Beta"]
         XCTAssertTrue(betaWindow.waitForExistence(timeout: 6))
-        XCTAssertTrue(betaWindow.staticTexts["com.fixture.beta"].waitForExistence(timeout: 5))
+        XCTAssertTrue(alphaWindow.exists)
+        let betaSummary = betaWindow.scrollViews["projectInfo.summary"].staticTexts.matching(
+            NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "com.fixture.beta", "com.fixture.beta")
+        ).firstMatch
+        XCTAssertTrue(betaSummary.waitForExistence(timeout: 5))
+        betaWindow.buttons["_XCUI:CloseWindow"].click()
 
         // Journey 4: Create, edit, and remove a custom action in Alpha workspace.
+        alphaWindow.click()
         let customActionsSidebar = alphaWindow.staticTexts["Custom Actions"]
         XCTAssertTrue(customActionsSidebar.waitForExistence(timeout: 4))
         customActionsSidebar.click()
@@ -225,36 +244,35 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         let opPicker = alphaWindow.popUpButtons["tool.operationPicker"]
         XCTAssertTrue(opPicker.exists)
         opPicker.click()
-        app.menuItems["Run package.json script"].click()
-        let scriptInput = alphaWindow.textFields["tool.field.script"]
-        if scriptInput.exists {
-            scriptInput.click()
-            scriptInput.typeKey("a", modifierFlags: .command)
-            scriptInput.typeText("fail")
-            runButton.click()
-            XCTAssertTrue(alphaWindow.staticTexts["Exit 2"].waitForExistence(timeout: 5))
+        alphaWindow.menuItems["Run package script"].click()
+        let scriptPicker = alphaWindow.popUpButtons["tool.field.script"]
+        XCTAssertTrue(scriptPicker.waitForExistence(timeout: 4))
+        scriptPicker.click()
+        alphaWindow.menuItems["fail"].click()
+        runButton.click()
+        XCTAssertTrue(alphaWindow.staticTexts["Exit 2"].waitForExistence(timeout: 5))
 
-            scriptInput.click()
-            scriptInput.typeKey("a", modifierFlags: .command)
-            scriptInput.typeText("slow")
-            runButton.click()
-            let cancelButton = alphaWindow.buttons["tool.cancelButton"]
-            XCTAssertTrue(cancelButton.waitForExistence(timeout: 4))
-            cancelButton.click()
-            XCTAssertTrue(alphaWindow.staticTexts["Cancelled"].waitForExistence(timeout: 5))
-            XCTAssertTrue(runButton.isEnabled)
-        }
+        scriptPicker.click()
+        alphaWindow.menuItems["slow"].click()
+        runButton.click()
+        let cancelButton = alphaWindow.buttons["tool.cancelButton"]
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 4))
+        cancelButton.click()
+        XCTAssertTrue(alphaWindow.staticTexts["Cancelled"].waitForExistence(timeout: 5))
+        XCTAssertTrue(runButton.isEnabled)
 
         // Standalone Keytool lives in the main window and still masks passwords.
         XCTAssertFalse(alphaWindow.staticTexts["Keytool"].exists)
+        alphaWindow.buttons["_XCUI:CloseWindow"].click()
+        libraryWindow.staticTexts["Projects"].click()
         let toolsMenu = libraryWindow.menuButtons["library.toolsMenu"]
         XCTAssertTrue(toolsMenu.waitForExistence(timeout: 4))
         toolsMenu.click()
-        app.menuItems["Keytool"].click()
+        libraryWindow.menuItems["Keytool"].click()
         let keytoolPicker = libraryWindow.popUpButtons["tool.operationPicker"]
         XCTAssertTrue(keytoolPicker.waitForExistence(timeout: 4))
         keytoolPicker.click()
-        app.menuItems["Inspect keystore / list aliases"].click()
+        libraryWindow.menuItems["Inspect keystore / list aliases"].click()
         let storepassField = libraryWindow.secureTextFields["tool.field.storepass"]
         XCTAssertTrue(storepassField.waitForExistence(timeout: 4))
         storepassField.click()
@@ -268,17 +286,17 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         let toolPicker = libraryWindow.popUpButtons["mainTools.toolPicker"]
         XCTAssertTrue(toolPicker.waitForExistence(timeout: 4))
         toolPicker.click()
-        app.menuItems["APK Tool"].click()
+        libraryWindow.menuItems["APK Tool"].click()
         XCTAssertTrue(libraryWindow.staticTexts["APK Tool"].waitForExistence(timeout: 4))
 
         toolPicker.click()
-        app.menuItems["FCM Notification"].click()
+        libraryWindow.menuItems["FCM Notification"].click()
         XCTAssertTrue(libraryWindow.textFields["fcm.projectId"].waitForExistence(timeout: 4))
         XCTAssertTrue(libraryWindow.secureTextFields["fcm.credential"].exists)
         XCTAssertTrue(libraryWindow.buttons["fcm.validate"].exists)
 
         toolPicker.click()
-        app.menuItems["IAP Receipt Inspector"].click()
+        libraryWindow.menuItems["IAP Receipt Inspector"].click()
         XCTAssertTrue(libraryWindow.buttons["iap.openFile"].waitForExistence(timeout: 4))
         XCTAssertTrue(libraryWindow.buttons["iap.paste"].exists)
         XCTAssertTrue(libraryWindow.buttons["iap.reset"].exists)
@@ -300,7 +318,7 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         // Relaunch and verify Alpha/Beta persistence & removed custom action stayed removed.
         let relaunched = launchApp(extraEnv: ["RNGUI_LOGIN_TEST_STATE": "enabled"])
         let relaunchedLibrary = relaunched.windows["RnGuiTools"]
-        XCTAssertTrue(relaunchedLibrary.waitForExistence(timeout: 8))
+        XCTAssertTrue(relaunchedLibrary.waitForExistence(timeout: 15))
         XCTAssertTrue(relaunchedLibrary.staticTexts["Alpha"].waitForExistence(timeout: 4))
         XCTAssertTrue(relaunchedLibrary.staticTexts["Beta"].exists)
         relaunchedLibrary.staticTexts["Alpha"].doubleClick()

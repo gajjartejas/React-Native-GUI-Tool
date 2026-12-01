@@ -157,6 +157,7 @@ struct CustomActionsView: View {
                         Divider()
                         Button("Remove", role: .destructive) { controller.remove(id: script.id) }
                     }
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("customActions.row.\(script.id)")
                 }
             }
