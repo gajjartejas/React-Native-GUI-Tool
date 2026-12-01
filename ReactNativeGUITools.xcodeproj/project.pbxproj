@@ -73,6 +73,14 @@
 		9D77A6A6D51C4C3543A99621 /* AppWindowRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5221CC8F35C417852F4A9419 /* AppWindowRouter.swift */; };
 		CED83BBBD5239D7398083D21 /* LibraryWindowAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8272215A46A04EFE737BEA4 /* LibraryWindowAdapter.swift */; };
 		9E155EE24E2EE5C3D9A93EB3 /* ReactNativeGUIToolsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0EB675CBDF0AD5E9C548FE /* ReactNativeGUIToolsUITests.swift */; };
+		D79C1A952D174CCF59F6BBF3 /* FcmNotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2737952A5CF8E3EB976992D /* FcmNotificationPolicy.swift */; };
+		CE3BBCB9E4184C4D74560AA3 /* FcmNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AADBBFD12EBC16CD910BB53 /* FcmNotificationService.swift */; };
+		9FF13BBF708FB27B7F7EF3A7 /* FcmNotificationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D9631B6DA770A104001812 /* FcmNotificationController.swift */; };
+		2FCFB957AF829EFFA3F4E52D /* FcmNotificationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76539630BC2F6718A815F94D /* FcmNotificationView.swift */; };
+		7EBF1B23E6AB49EBF6A67454 /* IapReceiptInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */; };
+		6260DC5DBD23BCD0BC2E30E6 /* IapSignatureVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51A9701FA0FD4C49F81DF9A /* IapSignatureVerifier.swift */; };
+		1DDCEE2871E47B423BB5BFEB /* IapReceiptController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */; };
+		9CB092FC9BCB6F6E2B6B930F /* IapReceiptInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2DE22D1770C955F3A8D22F /* IapReceiptInspectorView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -156,6 +164,14 @@
 		B8272215A46A04EFE737BEA4 /* LibraryWindowAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryWindowAdapter.swift"; sourceTree = "<group>"; };
 		32894619760780A302A72978 /* ReactNativeGUIToolsUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReactNativeGUIToolsUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC0EB675CBDF0AD5E9C548FE /* ReactNativeGUIToolsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReactNativeGUIToolsUITests.swift; sourceTree = "<group>"; };
+		D2737952A5CF8E3EB976992D /* FcmNotificationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FcmNotificationPolicy.swift"; sourceTree = "<group>"; };
+		2AADBBFD12EBC16CD910BB53 /* FcmNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FcmNotificationService.swift"; sourceTree = "<group>"; };
+		C8D9631B6DA770A104001812 /* FcmNotificationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FcmNotificationController.swift"; sourceTree = "<group>"; };
+		76539630BC2F6718A815F94D /* FcmNotificationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FcmNotificationView.swift"; sourceTree = "<group>"; };
+		BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapReceiptInspector.swift"; sourceTree = "<group>"; };
+		C51A9701FA0FD4C49F81DF9A /* IapSignatureVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapSignatureVerifier.swift"; sourceTree = "<group>"; };
+		64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapReceiptController.swift"; sourceTree = "<group>"; };
+		0F2DE22D1770C955F3A8D22F /* IapReceiptInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapReceiptInspectorView.swift"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -242,6 +258,8 @@
 		96633F6C2BA5B98F00B668FC /* Controller */ = {
 			isa = PBXGroup;
 			children = (
+				64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */,
+				C8D9631B6DA770A104001812 /* FcmNotificationController.swift */,
 				5221CC8F35C417852F4A9419 /* AppWindowRouter.swift */,
 				2A8255569917F0469DB9900B /* ProjectWorkspaceController.swift */,
 				ECED5838EAE8E6DE0F97ABB8 /* ToolSessionFactory.swift */,
@@ -286,6 +304,8 @@
 		96B7C45D2BA71ED100197448 /* Modal */ = {
 			isa = PBXGroup;
 			children = (
+				BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */,
+				D2737952A5CF8E3EB976992D /* FcmNotificationPolicy.swift */,
 				EF06419ACCF53AB013A793F4 /* ApktoolPolicy.swift */,
 				50710B57A5656212B9250C3D /* BundletoolPolicy.swift */,
 				00B47FD0E9476A7278EC4056 /* KeytoolPolicy.swift */,
@@ -306,6 +326,8 @@
 		96D1814C2BADF4C700380905 /* Utils */ = {
 			isa = PBXGroup;
 			children = (
+				C51A9701FA0FD4C49F81DF9A /* IapSignatureVerifier.swift */,
+				2AADBBFD12EBC16CD910BB53 /* FcmNotificationService.swift */,
 				B8272215A46A04EFE737BEA4 /* LibraryWindowAdapter.swift */,
 				75615F102FB2867A98287CEE /* CertificateFingerprints.swift */,
 				FFF1D756D0D73C1A34FC1F61 /* LoginItemService.swift */,
@@ -360,6 +382,8 @@
 		30CA96A25D03CA9906AE2083 /* SwiftUI */ = {
 			isa = PBXGroup;
 			children = (
+				0F2DE22D1770C955F3A8D22F /* IapReceiptInspectorView.swift */,
+				76539630BC2F6718A815F94D /* FcmNotificationView.swift */,
 				514F57D74512D838CBC4388A /* ProjectWorkspaceView.swift */,
 				22B4C5776B96EBDB3CCAB924 /* ToolConsoleSwiftUIView.swift */,
 				B5B27F01E868B72B04273636 /* SystemInfoSwiftUIView.swift */,
@@ -478,6 +502,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9CB092FC9BCB6F6E2B6B930F /* IapReceiptInspectorView.swift in Sources */,
+				1DDCEE2871E47B423BB5BFEB /* IapReceiptController.swift in Sources */,
+				6260DC5DBD23BCD0BC2E30E6 /* IapSignatureVerifier.swift in Sources */,
+				7EBF1B23E6AB49EBF6A67454 /* IapReceiptInspector.swift in Sources */,
+				2FCFB957AF829EFFA3F4E52D /* FcmNotificationView.swift in Sources */,
+				9FF13BBF708FB27B7F7EF3A7 /* FcmNotificationController.swift in Sources */,
+				CE3BBCB9E4184C4D74560AA3 /* FcmNotificationService.swift in Sources */,
+				D79C1A952D174CCF59F6BBF3 /* FcmNotificationPolicy.swift in Sources */,
 				CED83BBBD5239D7398083D21 /* LibraryWindowAdapter.swift in Sources */,
 				9D77A6A6D51C4C3543A99621 /* AppWindowRouter.swift in Sources */,
 				2CFA4D5905E139327CDCA979 /* ReactNativeGUIToolsApp.swift in Sources */,

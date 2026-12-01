@@ -27,7 +27,7 @@ enum UIVerification {
         window.setContentSize(NSSize(width: 480, height: 520))
         window.makeKeyAndOrderFront(nil)
         _ = host.view
-        if ["89", "91", "92", "66", "94", "93", "95", "98", "97"].contains(issue) {
+        if ["89", "91", "92", "66", "94", "93", "95", "96", "98", "97", "99", "100"].contains(issue) {
             try FeatureUIVerification.run(issue: issue, project: projects[0], root: root, output: output)
             return
         }

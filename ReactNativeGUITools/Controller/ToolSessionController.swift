@@ -150,6 +150,7 @@ final class ToolSessionController: ObservableObject {
     func selectOperation(_ id: String) {
         guard operations.contains(where: { $0.id == id }) else { return }
         selectedOperationID = id
+        resultPath = nil
         syncFieldsForSelectedOperation()
     }
 
@@ -345,15 +346,33 @@ final class ToolSessionController: ObservableObject {
     func receiveFile(_ providers: [NSItemProvider], for fieldID: String) -> Bool {
         guard !isRunning, providers.count == 1, let provider = providers.first,
               let field = activeFields.first(where: { $0.id == fieldID }),
-              case .openFile = field.kind,
-              !field.fileExtensions.isEmpty,
               provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
+        let expectsDirectory: Bool
+        switch field.kind {
+        case .openFile:
+            guard !field.fileExtensions.isEmpty else { return false }
+            expectsDirectory = false
+        case .openDirectory:
+            expectsDirectory = true
+        default:
+            return false
+        }
         let operation = selectedOperationID
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { [weak self] item, _ in
             let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
             Task { @MainActor [weak self] in
                 guard let self = self, !self.isRunning, self.selectedOperationID == operation else { return }
-                guard let url = url, url.isFileURL, field.fileExtensions.contains(url.pathExtension.lowercased()) else {
+                guard let url = url, url.isFileURL else {
+                    self.setStatus(expectsDirectory ? "Drop a folder." : "Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
+                    return
+                }
+                if expectsDirectory {
+                    var isDirectory: ObjCBool = false
+                    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                        self.setStatus("Drop a folder.")
+                        return
+                    }
+                } else if !field.fileExtensions.contains(url.pathExtension.lowercased()) {
                     self.setStatus("Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
                     return
                 }

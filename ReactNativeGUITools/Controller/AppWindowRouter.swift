@@ -21,7 +21,7 @@ enum MainTool: String, CaseIterable, Identifiable {
         case .systemInfo: return "System Info"
         case .apktool: return "APK Tool"
         case .fcmNotification: return "FCM Notification"
-        case .iapReceipt: return "Decrypt IAP Receipt"
+        case .iapReceipt: return "IAP Receipt Inspector"
         }
     }
 
@@ -42,6 +42,8 @@ final class MainToolsController: ObservableObject {
     @Published private(set) var selectedTool: MainTool?
 
     let diagnostics = SystemDiagnosticsController()
+    let fcmNotification = FcmNotificationController()
+    let iapReceipt = IapReceiptController()
     private var sessions: [MainTool: ToolSessionController] = [:]
 
     func session(for tool: MainTool) -> ToolSessionController? {

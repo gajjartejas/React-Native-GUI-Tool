@@ -59,11 +59,9 @@ struct MainWindowView: View {
             case .systemInfo:
                 SystemInfoSwiftUIView(controller: tools.diagnostics)
             case .fcmNotification:
-                ToolPlaceholderView(title: tool.title, symbolName: "bell.badge",
-                                    description: "Firebase Cloud Messaging test dispatch is not available yet.")
+                FcmNotificationView(controller: tools.fcmNotification)
             case .iapReceipt:
-                ToolPlaceholderView(title: tool.title, symbolName: "doc.text.magnifyingglass",
-                                    description: "In-App Purchase receipt decoding is not available yet.")
+                IapReceiptInspectorView(controller: tools.iapReceipt)
             case .adb, .scrcpy, .bundletool, .keytool, .apktool:
                 EmptyView()
             }
