@@ -51,6 +51,7 @@
 		D1A92C39DA13F1CEEEE7371D /* ScrcpyToolPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B7DDF074DB82227C1FE4715 /* ScrcpyToolPolicy.swift */; };
 		1B10637A2F35C151BD21B0D8 /* KeytoolPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00B47FD0E9476A7278EC4056 /* KeytoolPolicy.swift */; };
 		EA9E2D6E648F82A8B0DAFABA /* CertificateFingerprints.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75615F102FB2867A98287CEE /* CertificateFingerprints.swift */; };
+		EF06419ACCF53AB013A793F3 /* ApktoolPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF06419ACCF53AB013A793F4 /* ApktoolPolicy.swift */; };
 		F15F2B682DBF6529295FB06F /* BundletoolPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50710B57A5656212B9250C3D /* BundletoolPolicy.swift */; };
 		F98DD69353FC26BD763561C5 /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F91B4B71BFFE9E7639BF42 /* DesignTokens.swift */; };
 		1F6CC8553893B4E2E1DAE3C0 /* ProjectLibraryController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4210DC36A0E0DBB547F94218 /* ProjectLibraryController.swift */; };
@@ -132,6 +133,7 @@
 		3B7DDF074DB82227C1FE4715 /* ScrcpyToolPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ScrcpyToolPolicy.swift"; sourceTree = "<group>"; };
 		00B47FD0E9476A7278EC4056 /* KeytoolPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeytoolPolicy.swift"; sourceTree = "<group>"; };
 		75615F102FB2867A98287CEE /* CertificateFingerprints.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CertificateFingerprints.swift"; sourceTree = "<group>"; };
+		EF06419ACCF53AB013A793F4 /* ApktoolPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ApktoolPolicy.swift"; sourceTree = "<group>"; };
 		50710B57A5656212B9250C3D /* BundletoolPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BundletoolPolicy.swift"; sourceTree = "<group>"; };
 		06F91B4B71BFFE9E7639BF42 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DesignTokens.swift"; sourceTree = "<group>"; };
 		4210DC36A0E0DBB547F94218 /* ProjectLibraryController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProjectLibraryController.swift"; sourceTree = "<group>"; };
@@ -284,6 +286,7 @@
 		96B7C45D2BA71ED100197448 /* Modal */ = {
 			isa = PBXGroup;
 			children = (
+				EF06419ACCF53AB013A793F4 /* ApktoolPolicy.swift */,
 				50710B57A5656212B9250C3D /* BundletoolPolicy.swift */,
 				00B47FD0E9476A7278EC4056 /* KeytoolPolicy.swift */,
 				3B7DDF074DB82227C1FE4715 /* ScrcpyToolPolicy.swift */,
@@ -494,6 +497,7 @@
 				5415E3EF921C34B622E013E2 /* ProjectLibraryView.swift in Sources */,
 				1F6CC8553893B4E2E1DAE3C0 /* ProjectLibraryController.swift in Sources */,
 				F98DD69353FC26BD763561C5 /* DesignTokens.swift in Sources */,
+				EF06419ACCF53AB013A793F3 /* ApktoolPolicy.swift in Sources */,
 				F15F2B682DBF6529295FB06F /* BundletoolPolicy.swift in Sources */,
 				EA9E2D6E648F82A8B0DAFABA /* CertificateFingerprints.swift in Sources */,
 				1B10637A2F35C151BD21B0D8 /* KeytoolPolicy.swift in Sources */,

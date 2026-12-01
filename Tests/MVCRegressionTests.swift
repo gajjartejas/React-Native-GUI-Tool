@@ -285,6 +285,34 @@ private struct MVCRegressionTests {
                        workspace.buildController.projectInfo?.id == project.id, "Project tools lost their project context")
             print("PASS: standalone command sessions launch without projects and project tools remain scoped")
         }
+        let apk = directory.appendingPathComponent("Fixture Ω.apk")
+        try Data("fixture".utf8).write(to: apk)
+        let decodedFolder = directory.appendingPathComponent("decoded Ω")
+        let decode = try ApktoolPolicy.plan(operation: "decode", values: [
+            "apk": apk.path, "outputFolder": decodedFolder.path, "sources": "false", "resources": "false",
+        ])
+        try expect(decode.commands[0].arguments == ["d", apk.path, "-o", decodedFolder.path, "--no-src", "--no-res"] &&
+                   decode.commands[0].newFiles == [decodedFolder.path], "APK decode lost flags or output protection")
+        try FileManager.default.createDirectory(at: decodedFolder, withIntermediateDirectories: true)
+        try Data().write(to: decodedFolder.appendingPathComponent("apktool.yml"))
+        let rebuilt = directory.appendingPathComponent("rebuilt.apk")
+        let plan = try ApktoolPolicy.plan(operation: "rebuild", values: ["decodedFolder": decodedFolder.path, "outputAPK": rebuilt.path])
+        try expect(plan.resultPath == rebuilt.path && plan.commands[0].arguments == ["b", decodedFolder.path, "-o", rebuilt.path],
+                   "APK rebuild did not preserve the expected paths")
+        try FileManager.default.createSymbolicLink(at: rebuilt, withDestinationURL: directory.appendingPathComponent("missing"))
+        try expect((try? ApktoolPolicy.plan(operation: "rebuild", values: ["decodedFolder": decodedFolder.path, "outputAPK": rebuilt.path])) == nil,
+                   "APK tool accepted a dangling symlink as a destination")
+        try expect((try? ApktoolPolicy.plan(operation: "decode", values: ["apk": apk.path, "outputFolder": decodedFolder.path])) == nil,
+                   "APK tool accepted an existing decode destination")
+        try MainActor.assumeIsolated {
+            let session = ToolKind.apktool.makeController()
+            session.reloadOperations()
+            FeatureUIVerification.wait { session.canRun }
+            let provider = NSItemProvider(item: apk as NSURL, typeIdentifier: UTType.fileURL.identifier)
+            try expect(session.receiveFile([provider], for: "apk"), "APK drop rejected file URL")
+            FeatureUIVerification.wait { session.value(for: "apk") == apk.path }
+        }
+        print("PASS: APK command plans, existing file and symlink rejection, and APK drop handling")
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }

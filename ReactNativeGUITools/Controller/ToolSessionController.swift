@@ -6,6 +6,7 @@
 import AppKit
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 enum ToolRunPhase: Equatable {
     case idle
@@ -63,6 +64,7 @@ final class ToolSessionController: ObservableObject {
     }
     @Published private(set) var activeFields: [ToolField] = []
     @Published var fieldValues: [String: String] = [:]
+    @Published private(set) var resultPath: String?
     @Published private(set) var consoleText: String = ""
     @Published private(set) var statusText: String = "Select a project."
     @Published private(set) var runPhase: ToolRunPhase = .idle
@@ -186,6 +188,7 @@ final class ToolSessionController: ObservableObject {
     func runOperation() {
         guard runner == nil, canRun, let context = scope.bind(to: projectInfo),
               let operation = selectedOperationID else { return }
+        resultPath = nil
         do {
             var submittedValues: [String: String] = [:]
             for field in activeFields {
@@ -229,6 +232,7 @@ final class ToolSessionController: ObservableObject {
                 }
             })
         } catch {
+            runPhase = .idle
             statusText = error.localizedDescription
         }
     }
@@ -256,6 +260,17 @@ final class ToolSessionController: ObservableObject {
         } else {
             runPhase = .failed(result.exitCode)
             statusText = "Command failed (exit \(result.exitCode)). See output."
+        }
+        if let path = plan.resultPath, FileManager.default.fileExists(atPath: path) {
+            if result.exitCode == 0 && !result.cancelled {
+                resultPath = path
+                statusText = "Saved \(URL(fileURLWithPath: path).lastPathComponent)."
+            } else {
+                appendConsole("\nCheck for partial output at: \(path)\n")
+            }
+        } else if plan.resultPath != nil && result.exitCode == 0 && !result.cancelled {
+            runPhase = .failed(1)
+            statusText = "The tool finished without creating the selected output."
         }
         onDidComplete?(operation, result, self)
         if result.exitCode == 0 && !result.cancelled, let output = plan.outputDirectory {
@@ -297,11 +312,26 @@ final class ToolSessionController: ObservableObject {
         statusText = message
     }
 
+    func revealResult() {
+        guard let resultPath = resultPath, FileManager.default.fileExists(atPath: resultPath) else {
+            self.resultPath = nil
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: resultPath)])
+    }
+
     func browseFile(for fieldID: String, save: Bool) {
+        guard let field = activeFields.first(where: { $0.id == fieldID }) else { return }
         let panel: NSSavePanel = save ? NSSavePanel() : NSOpenPanel()
+        panel.allowedContentTypes = field.fileExtensions.compactMap { UTType(filenameExtension: $0) }
         if let openPanel = panel as? NSOpenPanel {
-            openPanel.canChooseFiles = true
-            openPanel.canChooseDirectories = false
+            if case .openDirectory = field.kind {
+                openPanel.canChooseDirectories = true
+                openPanel.canChooseFiles = false
+            } else {
+                openPanel.canChooseDirectories = false
+                openPanel.canChooseFiles = true
+            }
             openPanel.allowsMultipleSelection = false
         }
         panel.begin { [weak self] result in
@@ -310,6 +340,27 @@ final class ToolSessionController: ObservableObject {
                 self?.setValue(path, for: fieldID)
             }
         }
+    }
+
+    func receiveFile(_ providers: [NSItemProvider], for fieldID: String) -> Bool {
+        guard !isRunning, providers.count == 1, let provider = providers.first,
+              let field = activeFields.first(where: { $0.id == fieldID }),
+              case .openFile = field.kind,
+              !field.fileExtensions.isEmpty,
+              provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return false }
+        let operation = selectedOperationID
+        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { [weak self] item, _ in
+            let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+            Task { @MainActor [weak self] in
+                guard let self = self, !self.isRunning, self.selectedOperationID == operation else { return }
+                guard let url = url, url.isFileURL, field.fileExtensions.contains(url.pathExtension.lowercased()) else {
+                    self.setStatus("Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
+                    return
+                }
+                self.setValue(url.path, for: fieldID)
+            }
+        }
+        return true
     }
 
     deinit {

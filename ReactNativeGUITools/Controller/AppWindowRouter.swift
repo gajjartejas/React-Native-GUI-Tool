@@ -31,7 +31,8 @@ enum MainTool: String, CaseIterable, Identifiable {
         case .scrcpy: return .scrcpy
         case .bundletool: return .bundletool
         case .keytool: return .keytool
-        case .systemInfo, .apktool, .fcmNotification, .iapReceipt: return nil
+        case .apktool: return .apktool
+        case .systemInfo, .fcmNotification, .iapReceipt: return nil
         }
     }
 }

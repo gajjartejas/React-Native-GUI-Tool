@@ -53,21 +53,18 @@ struct MainWindowView: View {
     @ViewBuilder
     private func toolDetail(_ tool: MainTool) -> some View {
         if let session = tools.session(for: tool) {
-            ToolConsoleSwiftUIView(controller: session)
+            ToolConsoleSwiftUIView(controller: session, usesSegmentedOperations: tool == .apktool)
         } else {
             switch tool {
             case .systemInfo:
                 SystemInfoSwiftUIView(controller: tools.diagnostics)
-            case .apktool:
-                ToolPlaceholderView(title: tool.title, symbolName: "doc.zipper",
-                                    description: "APK decompilation and inspection is not available yet.")
             case .fcmNotification:
                 ToolPlaceholderView(title: tool.title, symbolName: "bell.badge",
                                     description: "Firebase Cloud Messaging test dispatch is not available yet.")
             case .iapReceipt:
                 ToolPlaceholderView(title: tool.title, symbolName: "doc.text.magnifyingglass",
                                     description: "In-App Purchase receipt decoding is not available yet.")
-            case .adb, .scrcpy, .bundletool, .keytool:
+            case .adb, .scrcpy, .bundletool, .keytool, .apktool:
                 EmptyView()
             }
         }
