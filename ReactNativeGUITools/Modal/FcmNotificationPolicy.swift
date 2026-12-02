@@ -182,12 +182,10 @@ enum FcmNotificationPolicy {
 
         let imageUrl = trimmed(draft.imageUrl)
         if !imageUrl.isEmpty {
-            guard let url = URL(string: imageUrl),
-                  url.scheme?.lowercased() == "https",
-                  let host = url.host,
-                  !host.isEmpty else {
+            let url = URL(string: imageUrl)
+            let isHttps = url?.scheme?.lowercased() == "https" && !(url?.host ?? "").isEmpty
+            if !isHttps {
                 errors.imageUrl = "Image URL must be a valid https:// URL."
-                return errors
             }
         }
 
@@ -284,8 +282,18 @@ enum FcmNotificationPolicy {
         if let badgeNumber = Int(badge), badgeNumber >= 0 {
             aps["badge"] = badgeNumber
         }
+        if !image.isEmpty {
+            aps["mutable-content"] = 1
+        }
+        var apns: [String: Any] = [:]
         if !aps.isEmpty {
-            message["apns"] = ["payload": ["aps": aps]]
+            apns["payload"] = ["aps": aps]
+        }
+        if !image.isEmpty {
+            apns["fcm_options"] = ["image": image]
+        }
+        if !apns.isEmpty {
+            message["apns"] = apns
         }
 
         var root: [String: Any] = ["message": message]
@@ -300,6 +308,9 @@ enum FcmNotificationPolicy {
         let credential = trimmed(draft.credential)
         let payload = try buildPayloadObject(from: draft, validateOnly: validateOnly, redactRecipient: false)
         let bodyData = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        guard bodyData.count <= maxPayloadBytes else {
+            throw FcmErrorKind.invalidInput("FCM payload (\(bodyData.count) bytes) exceeds the \(maxPayloadBytes)-byte limit.")
+        }
 
         guard let encodedProject = projectId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://fcm.googleapis.com/v1/projects/\(encodedProject)/messages:send") else {
@@ -325,7 +336,7 @@ enum FcmNotificationPolicy {
 
     static func redactSecrets(in text: String, draft: FcmDraft) -> String {
         var sanitized = text
-        let secrets = [trimmed(draft.credential), trimmed(draft.deviceToken), normalizedTopic(draft.topic)]
+        let secrets = [trimmed(draft.credential), trimmed(draft.deviceToken)]
         for secret in secrets where !secret.isEmpty && secret.count >= 4 {
             sanitized = sanitized.replacingOccurrences(of: secret, with: "••••••••")
         }

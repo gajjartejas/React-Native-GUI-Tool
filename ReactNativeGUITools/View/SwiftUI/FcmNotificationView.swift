@@ -82,11 +82,18 @@ struct FcmNotificationView: View {
                             .accessibilityLabel("Short-lived OAuth credential")
                             .accessibilityIdentifier("fcm.credential")
 
-                        Button("Use ADC") {
+                        Button {
                             controller.loadAdcToken()
+                        } label: {
+                            if controller.isLoadingAdc {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Text("Use ADC")
+                            }
                         }
                         .buttonStyle(.bordered)
-                        .disabled(controller.isSending)
+                        .disabled(controller.isSending || controller.isLoadingAdc)
                         .help("Read a short-lived token from local Application Default Credentials without storing private keys")
                         .accessibilityIdentifier("fcm.useAdc")
                     }

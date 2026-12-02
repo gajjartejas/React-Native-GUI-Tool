@@ -73,7 +73,14 @@ final class LiveFcmAdcTokenReader: FcmAdcTokenReading {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
             process.arguments = ["gcloud", "auth", "application-default", "print-access-token"]
             var env = ProcessInfo.processInfo.environment
-            let extraPaths = "/opt/homebrew/bin:/usr/local/bin"
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let extraPaths = [
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                "/opt/homebrew/share/google-cloud-sdk/bin",
+                "/usr/local/share/google-cloud-sdk/bin",
+                home + "/google-cloud-sdk/bin",
+            ].joined(separator: ":")
             env["PATH"] = [extraPaths, env["PATH"]].compactMap { $0 }.joined(separator: ":")
             process.environment = env
             process.standardOutput = output
@@ -86,17 +93,32 @@ final class LiveFcmAdcTokenReader: FcmAdcTokenReading {
                 return
             }
 
-            let group = DispatchGroup()
-            group.enter()
-            process.terminationHandler = { _ in group.leave() }
-            if group.wait(timeout: .now() + 8) == .timedOut {
+            // Drain stdout and stderr concurrently before waiting to prevent >64 KB pipe deadlocks.
+            var outData = Data()
+            var errData = Data()
+            let readGroup = DispatchGroup()
+            readGroup.enter()
+            DispatchQueue.global(qos: .utility).async {
+                outData = output.fileHandleForReading.readDataToEndOfFile()
+                readGroup.leave()
+            }
+            readGroup.enter()
+            DispatchQueue.global(qos: .utility).async {
+                errData = errors.fileHandleForReading.readDataToEndOfFile()
+                readGroup.leave()
+            }
+
+            let exitGroup = DispatchGroup()
+            exitGroup.enter()
+            process.terminationHandler = { _ in exitGroup.leave() }
+            if exitGroup.wait(timeout: .now() + 8) == .timedOut {
                 process.terminate()
+                _ = readGroup.wait(timeout: .now() + 1)
                 completion(.failure(FcmErrorKind.timeout))
                 return
             }
 
-            let outData = output.fileHandleForReading.readDataToEndOfFile()
-            let errData = errors.fileHandleForReading.readDataToEndOfFile()
+            _ = readGroup.wait(timeout: .now() + 2)
             let token = String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             if process.terminationStatus == 0 && !token.isEmpty {
                 completion(.success(token))

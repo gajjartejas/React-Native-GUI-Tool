@@ -156,7 +156,9 @@ enum IapReceiptInspector {
         }
 
         let compactBase64 = trimmed.components(separatedBy: .whitespacesAndNewlines).joined()
-        if let decoded = Data(base64Encoded: compactBase64, options: .ignoreUnknownCharacters), !decoded.isEmpty {
+        if !compactBase64.isEmpty,
+           compactBase64.allSatisfy({ $0.isASCII }),
+           let decoded = Data(base64Encoded: compactBase64), !decoded.isEmpty {
             return inspectBinaryReceipt(decoded, expectedBundleId: expectedBundleId, verifier: verifier)
         }
 
@@ -281,6 +283,7 @@ enum IapReceiptInspector {
             var creationDate: Date?
             var expirationDate: Date?
             var environment: String?
+            var inAppAttributes: [Data] = []
             var transactions: [IapTransactionRecord] = []
 
             for attr in attributeSet.children {
@@ -295,15 +298,18 @@ enum IapReceiptInspector {
                 case 12:
                     creationDate = try parseDateAttribute(rawValue)
                 case 17:
-                    if let tx = try parseInAppAttribute(rawValue, environment: environment) {
-                        transactions.append(tx)
-                    }
+                    inAppAttributes.append(rawValue)
                 case 19:
                     originalAppVersion = try parseStringAttribute(rawValue)
                 case 21:
                     expirationDate = try parseDateAttribute(rawValue)
                 default:
                     break
+                }
+            }
+            for rawValue in inAppAttributes {
+                if let tx = try parseInAppAttribute(rawValue, environment: environment) {
+                    transactions.append(tx)
                 }
             }
 
@@ -719,6 +725,7 @@ private struct Asn1Node {
         var current: UInt64 = 0
         for i in 1..<content.count {
             let b = content[i]
+            guard (current >> 57) == 0 else { return nil }
             current = (current << 7) | UInt64(b & 0x7F)
             if (b & 0x80) == 0 {
                 components.append(current)

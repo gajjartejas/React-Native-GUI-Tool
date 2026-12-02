@@ -47,6 +47,7 @@ final class FcmNotificationController: ObservableObject {
     @Published private(set) var previewJSON: String = "{}"
     @Published private(set) var status: FcmComposerStatus = .idle
     @Published private(set) var isSending: Bool = false
+    @Published private(set) var isLoadingAdc: Bool = false
     @Published private(set) var hasAttemptedSubmit: Bool = false
     @Published private(set) var sessionHistory: [FcmSessionHistoryItem] = []
     @Published var isShowingSendConfirmation: Bool = false
@@ -55,6 +56,7 @@ final class FcmNotificationController: ObservableObject {
     private let adcReader: FcmAdcTokenReading
     private var activeTask: FcmCancellableTask?
     private var activeRequestID: UUID?
+    private var activeAdcRequestID: UUID?
 
     init(
         sender: FcmNotificationSending = LiveFcmNotificationService(),
@@ -113,17 +115,29 @@ final class FcmNotificationController: ObservableObject {
     }
 
     func loadAdcToken() {
-        guard !isSending else { return }
+        guard !isSending, !isLoadingAdc else { return }
+        let requestID = UUID()
+        activeAdcRequestID = requestID
+        isLoadingAdc = true
+        let initialCredential = draft.credential
         adcReader.readAccessToken { [weak self] result in
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.activeAdcRequestID == requestID else { return }
+                self.isLoadingAdc = false
+                self.activeAdcRequestID = nil
                 switch result {
                 case .success(let token):
-                    self.draft.credential = token
-                    self.status = .idle
+                    if self.draft.credential == initialCredential {
+                        self.draft.credential = token
+                    }
+                    if !self.isSending {
+                        self.status = .idle
+                    }
                 case .failure(let error):
                     let raw = (error as? FcmErrorKind)?.message ?? error.localizedDescription
-                    self.status = .failed(FcmNotificationPolicy.redactSecrets(in: raw, draft: self.draft))
+                    if !self.isSending {
+                        self.status = .failed(FcmNotificationPolicy.redactSecrets(in: raw, draft: self.draft))
+                    }
                 }
             }
         }
@@ -148,6 +162,8 @@ final class FcmNotificationController: ObservableObject {
 
     func reset() {
         cancelIfRunningSilently()
+        activeAdcRequestID = nil
+        isLoadingAdc = false
         draft = FcmDraft()
         hasAttemptedSubmit = false
         status = .idle

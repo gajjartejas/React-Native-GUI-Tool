@@ -66,7 +66,7 @@ enum SystemDiagnosticsTests {
             scanner.cancel()
             throw CocoaError(.executableRuntimeMismatch)
         }
-        precondition(report.results.count == 13)
+        precondition(report.results.count == 17)
         precondition(report.results.first?.title == "macOS")
         print("PASS: live read-only diagnostics completed (\(report.results.count) checks)")
         print(report.text)

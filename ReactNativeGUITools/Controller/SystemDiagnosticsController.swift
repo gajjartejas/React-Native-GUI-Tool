@@ -47,7 +47,9 @@ final class SystemDiagnosticsController: ObservableObject {
             self.attentionCount = report.attentionCount
             self.scanner = nil
             self.reportText = report.text
-            self.statusText = "Scan complete. \(report.attentionCount) checks need attention. Copy the report to share diagnostics."
+            let count = report.attentionCount
+            let noun = count == 1 ? "check needs" : "checks need"
+            self.statusText = "Scan complete. \(count) \(noun) attention. Copy the report to share diagnostics."
             self.isScanning = false
             self.canCopy = true
         }

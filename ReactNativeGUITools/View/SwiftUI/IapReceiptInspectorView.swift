@@ -8,7 +8,7 @@ struct IapReceiptInspectorView: View {
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
-        formatter.timeStyle = .none
+        formatter.timeStyle = .short
         return formatter
     }()
 
@@ -231,8 +231,11 @@ struct IapReceiptInspectorView: View {
                 detailRow("App version", value: report.appVersion)
                 detailRow("Transaction ID", value: tx?.transactionId)
                 detailRow("Original transaction ID", value: tx?.originalTransactionId)
+                detailRow("Quantity", value: tx?.quantity.map(String.init))
                 detailRow("Type", value: tx?.type)
                 detailRow("Offer / trial", value: tx?.offerSummary)
+                detailRow("Original purchase", value: tx?.originalPurchaseDate.map { Self.dateFormatter.string(from: $0) })
+                detailRow("Expiration date", value: (tx?.expiresDate ?? report.expirationDate).map { Self.dateFormatter.string(from: $0) })
                 detailRow("Revocation date", value: tx?.revocationDate.map { Self.dateFormatter.string(from: $0) })
             }
             .padding(DesignTokens.Spacing.s + 2)

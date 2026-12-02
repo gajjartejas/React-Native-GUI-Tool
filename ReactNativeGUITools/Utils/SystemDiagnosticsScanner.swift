@@ -68,10 +68,17 @@ final class SystemDiagnosticsScanner: SystemDiagnosticsScanning {
         }
 
         if !isCancelled {
-            let configured = environment["JAVA_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+            let configured = environment["JAVA_HOME"].flatMap { path -> String? in
+                let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty, FileManager.default.isExecutableFile(atPath: trimmed + "/bin/java") else { return nil }
+                return trimmed
+            }
             let detected = configured == nil
                 ? run(.init(title: "JDK discovery", executable: "/usr/libexec/java_home", arguments: [])) : nil
-            let javaHome = configured ?? (detected?.status == .available ? detected?.detail : nil)
+            let jbrFallback = "/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+            let javaHome = configured
+                ?? (detected?.status == .available ? detected?.detail : nil)
+                ?? (FileManager.default.isExecutableFile(atPath: jbrFallback + "/bin/java") ? jbrFallback : nil)
             if let javaHome = javaHome {
                 results.append(run(.init(title: "Java / JDK", executable: javaHome + "/bin/java", arguments: ["-version"])))
             } else {
@@ -155,7 +162,9 @@ final class SystemDiagnosticsScanner: SystemDiagnosticsScanning {
             let reader = try FileHandle(forReadingFrom: outputURL)
             defer { try? reader.close() }
             let data = try reader.read(upToCount: 65536) ?? Data()
-            let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let wasTruncated = data.count == 65536
+            let rawText = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = wasTruncated ? rawText + "\n…[output truncated at 64 KB]" : rawText
             if timedOut { return .init(title: check.title, status: .timedOut, detail: "Command exceeded \(timeout) seconds. Check the tool in Terminal, then refresh.") }
             return .init(title: check.title, status: process.terminationStatus == 0 ? .available : .failed,
                          detail: text.isEmpty ? "Exited with status \(process.terminationStatus)." : text)
