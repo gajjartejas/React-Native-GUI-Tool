@@ -203,7 +203,7 @@ final class ProjectListMenu {
     }
 }
 
-final class StatusMenuSearchView: NSView {
+final class StatusMenuSearchView: NSView, NSSearchFieldDelegate {
     let searchField = NSSearchField(frame: NSRect(x: 10, y: 6, width: 280, height: 24))
     var onSearch: ((String) -> Void)?
 
@@ -212,6 +212,7 @@ final class StatusMenuSearchView: NSView {
         searchField.placeholderString = "Search projects or React Native version"
         searchField.sendsSearchStringImmediately = true
         searchField.sendsWholeSearchString = false
+        searchField.delegate = self
         searchField.target = self
         searchField.action = #selector(search)
         searchField.setAccessibilityLabel("Search status menu projects")
@@ -219,5 +220,10 @@ final class StatusMenuSearchView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("Use init()") }
+
+    func controlTextDidChange(_ obj: Notification) {
+        onSearch?(searchField.stringValue)
+    }
+
     @objc private func search() { onSearch?(searchField.stringValue) }
 }

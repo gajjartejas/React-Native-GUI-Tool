@@ -144,6 +144,83 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [movedUp], timeout: 5), .completed)
     }
 
+    func testStatusBarIconAndMenu() throws {
+        try seedProjects([
+            (id: "alpha-id", name: "Alpha", path: alphaDir.path, version: "0.76.0"),
+            (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
+        ])
+
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+
+        let statusItem = app.menuBars.statusItems["statusBar.menuButton"].exists
+            ? app.menuBars.statusItems["statusBar.menuButton"]
+            : app.menuBars.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
+        statusItem.click()
+
+        let showMainWindow = app.menuItems["Show Main Window"]
+        XCTAssertTrue(showMainWindow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.menuItems["Alpha"].exists)
+        XCTAssertTrue(app.menuItems["Beta"].exists)
+        XCTAssertTrue(app.menuItems["Settings..."].exists)
+        XCTAssertTrue(app.menuItems["Quit"].exists)
+
+        // Verify live search in the status bar menu filters projects.
+        let statusSearchField = statusItem.searchFields["Search status menu projects"]
+        XCTAssertTrue(statusSearchField.waitForExistence(timeout: 3))
+        statusSearchField.click()
+        statusSearchField.typeText("Alpha")
+        XCTAssertTrue(statusItem.menuItems["Alpha"].waitForExistence(timeout: 3))
+        XCTAssertFalse(statusItem.menuItems["Beta"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testLibraryHeaderMenusAndNavigation() throws {
+        try seedProjects([
+            (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
+            (id: "alpha-id", name: "Alpha", path: alphaDir.path, version: "0.76.0"),
+        ])
+
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+
+        // Sort menu items
+        let sortButton = window.popUpButtons["library.sortMenuButton"].exists
+            ? window.popUpButtons["library.sortMenuButton"]
+            : window.menuButtons["library.sortMenuButton"]
+        XCTAssertTrue(sortButton.waitForExistence(timeout: 4))
+        sortButton.click()
+        XCTAssertTrue(window.menuItems["Sort by Name"].waitForExistence(timeout: 3))
+        XCTAssertTrue(window.menuItems["Sort by Path"].exists)
+        XCTAssertTrue(window.menuItems["Sort by Version"].exists)
+        window.menuItems["Sort by Name"].click()
+
+        // Tools menu items
+        let toolsButton = window.menuButtons["library.toolsMenu"].exists
+            ? window.menuButtons["library.toolsMenu"]
+            : window.popUpButtons["library.toolsMenu"]
+        XCTAssertTrue(toolsButton.waitForExistence(timeout: 4))
+        toolsButton.click()
+        for title in ["ADB", "scrcpy", "Bundletool", "Keytool", "System Info", "APK Tool", "FCM Notification", "IAP Receipt Inspector"] {
+            XCTAssertTrue(window.menuItems[title].waitForExistence(timeout: 3), "Missing Tools menu item: \(title)")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+
+        // More options menu items
+        let moreButton = window.menuButtons["library.moreMenuButton"].exists
+            ? window.menuButtons["library.moreMenuButton"]
+            : window.popUpButtons["library.moreMenuButton"]
+        XCTAssertTrue(moreButton.waitForExistence(timeout: 4))
+        moreButton.click()
+        for title in ["Always on Top", "Settings…", "GitHub Repository", "Sponsor", "Quit RnGuiTools"] {
+            XCTAssertTrue(window.menuItems[title].waitForExistence(timeout: 3), "Missing More menu item: \(title)")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     func testColdLaunchAndWorkspaceJourneys() throws {
         try seedProjects([
             (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
