@@ -49,6 +49,14 @@ final class ToolSessionController: ObservableObject {
         didSet {
             if oldValue?.id != projectInfo?.id || oldValue?.path != projectInfo?.path {
                 cancel()
+                fieldValues = [:]
+                appliedInitials = [:]
+                resultHeaders = []
+                resultRows = []
+                resultPath = nil
+                logData = Data()
+                consoleText = ""
+                runPhase = .idle
                 onProjectChanged?()
                 reloadOperations()
             }
@@ -59,6 +67,9 @@ final class ToolSessionController: ObservableObject {
     @Published var selectedOperationID: String? {
         didSet {
             guard selectedOperationID != oldValue else { return }
+            resultHeaders = []
+            resultRows = []
+            resultPath = nil
             syncFieldsForSelectedOperation()
         }
     }
@@ -87,6 +98,8 @@ final class ToolSessionController: ObservableObject {
     private var runner: ToolRunning?
     private var token = UUID()
     private var logData = Data()
+    private var appliedInitials: [String: String] = [:]
+    private var isCompletingRun = false
 
     init(
         title: String,
@@ -118,7 +131,10 @@ final class ToolSessionController: ObservableObject {
         }
 
         let provider = context.operations
-        statusText = "Loading operations…"
+        let preservingStatus = isCompletingRun
+        if !preservingStatus {
+            statusText = "Loading operations…"
+        }
         canRun = false
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -135,7 +151,9 @@ final class ToolSessionController: ObservableObject {
                         self.selectedOperationID = loaded.first?.id
                     }
                     self.syncFieldsForSelectedOperation()
-                    self.statusText = self.readyStatusProvider()
+                    if !preservingStatus {
+                        self.statusText = self.readyStatusProvider()
+                    }
                     self.canRun = !self.isRunning && self.selectedOperationID != nil
                 case .failure(let error):
                     self.operations = []
@@ -149,9 +167,14 @@ final class ToolSessionController: ObservableObject {
 
     func selectOperation(_ id: String) {
         guard operations.contains(where: { $0.id == id }) else { return }
-        selectedOperationID = id
-        resultPath = nil
-        syncFieldsForSelectedOperation()
+        if selectedOperationID != id {
+            selectedOperationID = id
+        } else {
+            resultHeaders = []
+            resultRows = []
+            resultPath = nil
+            syncFieldsForSelectedOperation()
+        }
     }
 
     func setValue(_ value: String, for fieldID: String) {
@@ -175,9 +198,11 @@ final class ToolSessionController: ObservableObject {
                 }
                 fieldValues[field.id] = choices.contains(field.initial) ? field.initial : (choices.first ?? "")
             default:
-                if fieldValues[field.id] == nil {
+                let current = fieldValues[field.id]
+                if current == nil || current == appliedInitials[field.id] {
                     fieldValues[field.id] = field.initial
                 }
+                appliedInitials[field.id] = field.initial
             }
         }
         let titles = buttonTitlesProvider(opID)
@@ -241,9 +266,7 @@ final class ToolSessionController: ObservableObject {
     private func appendStreamingData(_ data: Data, token id: UUID) {
         guard self.token == id else { return }
         logData.append(data)
-        if logData.count > 1_000_000 {
-            logData.removeFirst(logData.count - 1_000_000)
-        }
+        StreamingToolRunner.trimUTF8Buffer(&logData)
         consoleText = String(decoding: logData, as: UTF8.self)
     }
 
@@ -273,7 +296,9 @@ final class ToolSessionController: ObservableObject {
             runPhase = .failed(1)
             statusText = "The tool finished without creating the selected output."
         }
+        isCompletingRun = true
         onDidComplete?(operation, result, self)
+        isCompletingRun = false
         if result.exitCode == 0 && !result.cancelled, let output = plan.outputDirectory {
             if !openOutputDirectory(output) {
                 statusText = "Build completed; unable to open the output directory."
@@ -292,9 +317,7 @@ final class ToolSessionController: ObservableObject {
 
     func appendConsole(_ text: String) {
         logData.append(Data(text.utf8))
-        if logData.count > 1_000_000 {
-            logData.removeFirst(logData.count - 1_000_000)
-        }
+        StreamingToolRunner.trimUTF8Buffer(&logData)
         consoleText = String(decoding: logData, as: UTF8.self)
     }
 
@@ -325,6 +348,22 @@ final class ToolSessionController: ObservableObject {
         guard let field = activeFields.first(where: { $0.id == fieldID }) else { return }
         let panel: NSSavePanel = save ? NSSavePanel() : NSOpenPanel()
         panel.allowedContentTypes = field.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        let currentPath = (fieldValues[fieldID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !currentPath.isEmpty {
+            let currentURL = URL(fileURLWithPath: currentPath)
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: currentURL.path, isDirectory: &isDir), isDir.boolValue {
+                panel.directoryURL = currentURL
+            } else {
+                let parent = currentURL.deletingLastPathComponent()
+                if FileManager.default.fileExists(atPath: parent.path, isDirectory: &isDir), isDir.boolValue {
+                    panel.directoryURL = parent
+                }
+                if save && !currentURL.lastPathComponent.isEmpty {
+                    panel.nameFieldStringValue = currentURL.lastPathComponent
+                }
+            }
+        }
         if let openPanel = panel as? NSOpenPanel {
             if case .openDirectory = field.kind {
                 openPanel.canChooseDirectories = true
@@ -366,15 +405,18 @@ final class ToolSessionController: ObservableObject {
                     self.setStatus(expectsDirectory ? "Drop a folder." : "Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
                     return
                 }
+                var isDirectory: ObjCBool = false
                 if expectsDirectory {
-                    var isDirectory: ObjCBool = false
                     guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
                         self.setStatus("Drop a folder.")
                         return
                     }
-                } else if !field.fileExtensions.contains(url.pathExtension.lowercased()) {
-                    self.setStatus("Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
-                    return
+                } else {
+                    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+                          field.fileExtensions.contains(url.pathExtension.lowercased()) else {
+                        self.setStatus("Drop a \(field.fileExtensions.joined(separator: ", ")) file.")
+                        return
+                    }
                 }
                 self.setValue(url.path, for: fieldID)
             }

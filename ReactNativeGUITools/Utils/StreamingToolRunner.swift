@@ -14,6 +14,15 @@ final class StreamingToolRunner: ToolRunning {
         if pid > 0 { kill(-pid, SIGTERM) }
     }
     private var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    static func trimUTF8Buffer(_ data: inout Data, limit: Int = 1_000_000) {
+        guard data.count > limit else { return }
+        data.removeFirst(data.count - limit)
+        // Advance past UTF-8 continuation bytes (10xxxxxx) so trimmed logs remain valid UTF-8.
+        while let first = data.first, (first & 0xC0) == 0x80 {
+            data.removeFirst()
+        }
+    }
+
     func run(_ plan: ToolPlan, onOutput: @escaping (Data) -> Void, completion: @escaping (ToolRunResult) -> Void) {
         DispatchQueue.global(qos: .utility).async { [self] in
             var collected = Data()
@@ -28,8 +37,8 @@ final class StreamingToolRunner: ToolRunning {
                         DispatchQueue.main.async { onOutput(heading) }
                         exitCode = try execute(command) { data in
                             collected.append(data); stepOutput.append(data)
-                            if collected.count > 1_000_000 { collected.removeFirst(collected.count - 1_000_000) }
-                            if stepOutput.count > 1_000_000 { stepOutput.removeFirst(stepOutput.count - 1_000_000) }
+                            Self.trimUTF8Buffer(&collected)
+                            Self.trimUTF8Buffer(&stepOutput)
                             DispatchQueue.main.async { onOutput(data) }
                         }
                         if exitCode != 0 { break }
@@ -46,16 +55,37 @@ final class StreamingToolRunner: ToolRunning {
             DispatchQueue.main.async { completion(result) }
         }
     }
-    private func executable(_ name: String, environment: [String: String]) throws -> String {
+
+    private func resolveJavaHome(environment: [String: String], toolName: String = "java") -> String? {
+        var homes: [String] = []
+        if let explicit = environment["JAVA_HOME"], !explicit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            homes.append(explicit)
+        }
+        if let hit = homes.first(where: { FileManager.default.isExecutableFile(atPath: $0 + "/bin/" + toolName) }) {
+            return hit
+        }
+        let detected = SystemDiagnosticsScanner(environment: environment).run(.init(title: "JDK", executable: "/usr/libexec/java_home", arguments: []))
+        if detected.status == .available { homes.append(detected.detail) }
+        homes.append("/Applications/Android Studio.app/Contents/jbr/Contents/Home")
+        return homes.first(where: { FileManager.default.isExecutableFile(atPath: $0 + "/bin/" + toolName) })
+    }
+
+    private func augmentedSearchPaths(environment: [String: String]) -> [String] {
         let home = NSHomeDirectory()
         var paths = SystemDiagnosticsReport.searchPaths(environment: environment, home: home)
-        paths.insert(SystemDiagnosticsReport.androidSDKPath(environment: environment, home: home) + "/platform-tools", at: 0)
+        let platformTools = SystemDiagnosticsReport.androidSDKPath(environment: environment, home: home) + "/platform-tools"
+        if !paths.contains(platformTools) {
+            paths.insert(platformTools, at: 0)
+        }
+        return paths
+    }
+
+    private func executable(_ name: String, environment: [String: String]) throws -> String {
+        let paths = augmentedSearchPaths(environment: environment)
         if ["java", "keytool"].contains(name) {
-            var homes = environment["JAVA_HOME"].map { [$0] } ?? []
-            let detected = SystemDiagnosticsScanner(environment: environment).run(.init(title: "JDK", executable: "/usr/libexec/java_home", arguments: []))
-            if detected.status == .available { homes.append(detected.detail) }
-            homes.append("/Applications/Android Studio.app/Contents/jbr/Contents/Home")
-            if let java = homes.first(where: { FileManager.default.isExecutableFile(atPath: $0 + "/bin/" + name) }) { return java + "/bin/" + name }
+            if let java = resolveJavaHome(environment: environment, toolName: name) {
+                return java + "/bin/" + name
+            }
             throw ToolInputError(message: "No JDK found. Install a JDK and set JAVA_HOME, then retry.")
         }
         let candidates = name.hasPrefix("/") ? [name] : paths.map { $0 + "/" + name }
@@ -65,11 +95,20 @@ final class StreamingToolRunner: ToolRunning {
         return path
     }
     private func execute(_ command: ToolCommand, output: (Data) -> Void) throws -> Int32 {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: command.directory, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw ToolInputError(message: "Working directory does not exist: \(command.directory)")
+        }
         for path in command.newFiles where FileManager.default.fileExists(atPath: path) || (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil {
             throw ToolInputError(message: "Destination already exists. Choose a new file: " + path)
         }
         var environment = baseEnvironment.merging(command.environment) { _, new in new }
-        environment["PATH"] = SystemDiagnosticsReport.searchPaths(environment: environment, home: NSHomeDirectory()).joined(separator: ":")
+        environment["PATH"] = augmentedSearchPaths(environment: environment).joined(separator: ":")
+        if environment["JAVA_HOME"] == nil || !FileManager.default.isExecutableFile(atPath: (environment["JAVA_HOME"] ?? "") + "/bin/java") {
+            if let javaHome = resolveJavaHome(environment: environment) {
+                environment["JAVA_HOME"] = javaHome
+            }
+        }
         let executable = try executable(command.executable, environment: environment)
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("rngui-tool-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

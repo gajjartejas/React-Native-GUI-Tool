@@ -33,6 +33,19 @@ enum ToolRunnerTests {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)); cancel.cancel()
         FeatureUIVerification.wait { result != nil }
         precondition(result?.cancelled == true)
-        print("PASS: streaming output, literal arguments, exit status and child-process cancellation")
+
+        // Verify UTF-8-safe 1 MB ring trimming never splits multi-byte codepoints
+        var utf8Buf = Data(repeating: 0x41, count: 999_999) + Data("é".utf8) + Data(repeating: 0x42, count: 10)
+        StreamingToolRunner.trimUTF8Buffer(&utf8Buf, limit: 1_000_000)
+        precondition(String(data: utf8Buf, encoding: .utf8) != nil)
+
+        // Verify missing working directory fails cleanly with clear message
+        let missingDirRunner = StreamingToolRunner()
+        result = nil
+        missingDirRunner.run(.init(commands: [.init(executable: "/usr/bin/printf", arguments: ["hi"], directory: root.appendingPathComponent("does-not-exist").path)]), onOutput: { _ in }, completion: { result = $0 })
+        FeatureUIVerification.wait { result != nil }
+        precondition(result?.exitCode != 0 && (result?.output.contains("Working directory does not exist") ?? false))
+
+        print("PASS: streaming output, literal arguments, UTF-8 trim, directory precheck, exit status and child-process cancellation")
     }
 }

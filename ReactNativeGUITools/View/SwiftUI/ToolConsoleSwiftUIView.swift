@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct ToolConsoleSwiftUIView: View {
     @ObservedObject var controller: ToolSessionController
     var usesSegmentedOperations = false
+    @State private var autoScroll = true
+    @State private var copiedOutput = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.s + DesignTokens.Spacing.xs) {
@@ -109,6 +111,7 @@ struct ToolConsoleSwiftUIView: View {
                 controller.runOperation()
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.return, modifiers: .command)
             .disabled(!controller.canRun)
             .accessibilityIdentifier("tool.runButton")
 
@@ -116,6 +119,7 @@ struct ToolConsoleSwiftUIView: View {
                 controller.cancel()
             }
             .buttonStyle(.bordered)
+            .keyboardShortcut(.escape, modifiers: [])
             .disabled(!controller.isRunning)
             .accessibilityIdentifier("tool.cancelButton")
         }
@@ -183,6 +187,7 @@ struct ToolConsoleSwiftUIView: View {
                             .font(colIdx == 0 ? DesignTokens.Typography.captionMono : DesignTokens.Typography.caption)
                             .foregroundStyle(DesignTokens.Colors.textPrimary)
                             .lineLimit(1)
+                            .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -202,7 +207,7 @@ struct ToolConsoleSwiftUIView: View {
                 ScrollView {
                     parametersFieldsStack
                 }
-                .frame(height: 210)
+                .frame(minHeight: 160, maxHeight: 260)
             }
         }
         .background(DesignTokens.Colors.surface)
@@ -237,20 +242,35 @@ struct ToolConsoleSwiftUIView: View {
 
     private var consoleSection: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: DesignTokens.Spacing.s + DesignTokens.Spacing.xs) {
                 Text("Output")
                     .font(DesignTokens.Typography.captionMedium)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                 Spacer()
                 Button {
-                    controller.copyConsoleOutput()
+                    autoScroll.toggle()
                 } label: {
-                    Label("Copy", systemImage: "doc.on.doc")
+                    Label("Auto-scroll", systemImage: autoScroll ? "arrow.down.to.line.circle.fill" : "pause.circle")
+                        .font(DesignTokens.Typography.caption)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(autoScroll ? DesignTokens.Colors.accent : DesignTokens.Colors.textSecondary)
+                .help("Toggle automatic scrolling to the bottom during streaming output")
+                .accessibilityIdentifier("tool.autoScrollButton")
+
+                Button {
+                    controller.copyConsoleOutput()
+                    copiedOutput = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        copiedOutput = false
+                    }
+                } label: {
+                    Label(copiedOutput ? "Copied" : "Copy", systemImage: copiedOutput ? "checkmark" : "doc.on.doc")
                         .font(DesignTokens.Typography.caption)
                 }
                 .buttonStyle(.plain)
                 .disabled(controller.consoleText.isEmpty)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .foregroundStyle(copiedOutput ? DesignTokens.Colors.success : DesignTokens.Colors.textSecondary)
                 .accessibilityIdentifier("tool.copyOutputButton")
 
                 Button {
@@ -285,6 +305,7 @@ struct ToolConsoleSwiftUIView: View {
                     }
                 }
                 .onReceive(controller.$consoleText) { _ in
+                    guard autoScroll else { return }
                     proxy.scrollTo("consoleBottom", anchor: .bottom)
                 }
             }
@@ -304,7 +325,8 @@ struct ToolConsoleSwiftUIView: View {
             Text(controller.statusText)
                 .font(DesignTokens.Typography.caption)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .lineLimit(2)
+                .lineLimit(3)
+                .textSelection(.enabled)
                 .accessibilityIdentifier("tool.statusText")
             if controller.resultPath != nil {
                 Spacer()
@@ -321,6 +343,7 @@ private struct ToolParameterRow: View {
     let isDisabled: Bool
     let onBrowse: (Bool) -> Void
     let onDrop: ([NSItemProvider]) -> Bool
+    @State private var isDropTargeted = false
 
     var body: some View {
         HStack(alignment: .center, spacing: DesignTokens.Spacing.s) {
@@ -358,9 +381,9 @@ private struct ToolParameterRow: View {
                 .accessibilityIdentifier("tool.field.\(field.id)")
         case .choice(let choices):
             if choices.isEmpty {
-                Text("No options available")
+                Label("No options available — refresh first", systemImage: "exclamationmark.circle")
                     .font(DesignTokens.Typography.caption)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .foregroundStyle(DesignTokens.Colors.warning)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Picker(field.label, selection: $value) {
@@ -378,11 +401,13 @@ private struct ToolParameterRow: View {
                 pathField(save: false)
             } else {
                 pathField(save: false)
-                    .onDrop(of: [.fileURL], isTargeted: nil, perform: onDrop)
+                    .overlay(dropBorderOverlay)
+                    .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: onDrop)
             }
         case .openDirectory:
             pathField(save: false)
-                .onDrop(of: [.fileURL], isTargeted: nil, perform: onDrop)
+                .overlay(dropBorderOverlay)
+                .onDrop(of: [.fileURL], isTargeted: $isDropTargeted, perform: onDrop)
         case .saveFile:
             pathField(save: true)
         case .text:
@@ -390,6 +415,14 @@ private struct ToolParameterRow: View {
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(field.label)
                 .accessibilityIdentifier("tool.field.\(field.id)")
+        }
+    }
+
+    @ViewBuilder
+    private var dropBorderOverlay: some View {
+        if isDropTargeted {
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.s)
+                .stroke(DesignTokens.Colors.accent, lineWidth: 1.5)
         }
     }
 
