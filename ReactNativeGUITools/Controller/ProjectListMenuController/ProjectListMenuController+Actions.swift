@@ -118,13 +118,11 @@ extension ProjectListMenuController {
     }
 
     @objc func showInFinderAction(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.showInFinder, on: projectInfo)
+        performInteractive(.showInFinder)
     }
 
     @objc func openInTerminalAction(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.openInTerminal, on: projectInfo)
+        performInteractive(.openInTerminal)
     }
 
     @objc func copyPathAction(_ sender: NSMenuItem) {
@@ -143,23 +141,19 @@ extension ProjectListMenuController {
     }
 
     @objc func runScript(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.runPackageScript(sender.title), on: projectInfo)
+        performInteractive(.runPackageScript(sender.title))
     }
 
     @objc func openInCodeEditorAction(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.openInCodeEditor, on: projectInfo)
+        performInteractive(.openInCodeEditor)
     }
 
     @objc func openInAndroidStudioAction(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.openInAndroidStudio, on: projectInfo)
+        performInteractive(.openInAndroidStudio)
     }
 
     @objc func openInXcodeAction(_ sender: NSMenuItem) {
-        guard let projectInfo = currentProject else { return }
-        perform(.openInXcode, on: projectInfo)
+        performInteractive(.openInXcode)
     }
 
     @objc func cleaniOSAllFolders(_ sender: NSMenuItem) {
@@ -274,6 +268,13 @@ extension ProjectListMenuController {
     @objc func metroViewAndroidSource(_ sender: NSMenuItem) {
         if let url = URL(string: "http://localhost:8081/index.bundle?platform=android&dev=true") {
             NSWorkspace.shared.open(url)
+        }
+    }
+
+    private func performInteractive(_ action: ProjectAction) {
+        guard let projectInfo = currentProject else { return }
+        if let error = perform(action, on: projectInfo) {
+            NSAlert.showAlert(title: "Action Unavailable", message: error, style: .warning)
         }
     }
 

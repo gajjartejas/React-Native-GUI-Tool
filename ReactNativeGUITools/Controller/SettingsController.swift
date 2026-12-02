@@ -6,6 +6,7 @@
 import AppKit
 import Combine
 import Foundation
+import UniformTypeIdentifiers
 
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general = "General"
@@ -110,6 +111,49 @@ final class SettingsController: ObservableObject {
         }
         statusMessage = nil
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func browseApplication(for category: String) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.begin { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            let bundle = Bundle(url: url)
+            let version = (bundle?.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+            let rawID = (bundle?.infoDictionary?["CFBundleIdentifier"] as? String) ?? ""
+            let bundleID = AppBundleIdentifier(rawValue: rawID) ?? .custom
+            let item = PathVersion(path: url.path, version: version, bundleId: bundleID)
+            Task { @MainActor [weak self] in
+                guard let self = self else { return }
+                switch category {
+                case "editor":
+                    self.settingsManager.setDefaultCodeEditor(item: item)
+                    if !self.codeEditors.contains(where: { $0.path == item.path }) {
+                        self.codeEditors.append(item)
+                    }
+                    self.selectedCodeEditorPath = item.path
+                case "xcode":
+                    self.settingsManager.setDefaultXcodePath(item: item)
+                    if !self.xcodeVersions.contains(where: { $0.path == item.path }) {
+                        self.xcodeVersions.append(item)
+                    }
+                    self.selectedXcodePath = item.path
+                case "android":
+                    self.settingsManager.setDefaultAndroidStudio(item: item)
+                    if !self.androidStudios.contains(where: { $0.path == item.path }) {
+                        self.androidStudios.append(item)
+                    }
+                    self.selectedAndroidStudioPath = item.path
+                default:
+                    break
+                }
+                self.statusMessage = nil
+            }
+        }
     }
 
     var isLoginEnabled: Bool {

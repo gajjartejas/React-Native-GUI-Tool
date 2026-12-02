@@ -48,7 +48,7 @@ extension ProjectInfo {
         case .npmStop:
             return "cd \(shellQuoted(path)) && npm stop"
         case .npmCacheClean:
-            return "cd \(shellQuoted(path)) && npm cache clean"
+            return "cd \(shellQuoted(path)) && npm cache clean --force"
         case .npmCacheVerify:
             return "cd \(shellQuoted(path)) && npm cache verify"
         case .watchmanWatchDelAll:
@@ -74,7 +74,12 @@ extension ProjectInfo {
         case .custom(let script):
             return "export PROJECT_ROOT=\(shellQuoted(path)); cd \(shellQuoted(path)) && \(script)"
         case .customFile(let script):
-            let resolved = script.replacingOccurrences(of: "$PROJECT_ROOT", with: path)
+            var resolved = script
+                .replacingOccurrences(of: "${PROJECT_ROOT}", with: path)
+                .replacingOccurrences(of: "$PROJECT_ROOT", with: path)
+            if resolved.hasPrefix("~/") {
+                resolved = NSHomeDirectory() + String(resolved.dropFirst(1))
+            }
             return "cd \(shellQuoted(path)) && \(shellQuoted(resolved))"
         }
     }

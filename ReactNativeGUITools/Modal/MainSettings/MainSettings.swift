@@ -9,6 +9,8 @@ import Foundation
 
 enum AppBundleIdentifier: String, Codable {
     case vscode = "com.microsoft.VSCode"
+    case vscodeInsiders = "com.microsoft.VSCodeInsiders"
+    case cursor = "com.todesktop.230313mzl4w4u92"
     case webStorm = "com.jetbrains.WebStorm"
     case webStormEAP = "com.jetbrains.WebStorm-EAP"
     case atom = "com.github.atom"
@@ -17,6 +19,7 @@ enum AppBundleIdentifier: String, Codable {
     case xcode = "com.apple.dt.Xcode"
     case androidStudio = "com.google.android.studio"
     case zed = "dev.zed.Zed"
+    case custom = "custom"
 }
 
 extension AppBundleIdentifier {
@@ -24,6 +27,10 @@ extension AppBundleIdentifier {
         switch self {
         case .vscode:
             return "Visual Studio Code"
+        case .vscodeInsiders:
+            return "Visual Studio Code - Insiders"
+        case .cursor:
+            return "Cursor"
         case .webStorm:
             return "WebStorm"
         case .webStormEAP:
@@ -40,6 +47,8 @@ extension AppBundleIdentifier {
             return "Android Studio"
         case .zed:
             return "Zed"
+        case .custom:
+            return "Custom App"
         }
     }
 }
@@ -82,8 +91,8 @@ class MainSettings: Codable, PlistStorable {
 
     func getCodeEditorsaths() -> [PathVersion] {
         let paths = getAppPathsAndVersions(
-            for: ["visual", "studio", "code", "webstorm", "atom", "sublime", "text", "nova", "zed"],
-            withBundleIdentifiers: [.vscode, .webStorm, .atom, .sublimeText, .nova, .webStormEAP, .zed])
+            for: ["visual", "studio", "code", "cursor", "webstorm", "atom", "sublime", "text", "nova", "zed"],
+            withBundleIdentifiers: [.vscode, .vscodeInsiders, .cursor, .webStorm, .atom, .sublimeText, .nova, .webStormEAP, .zed])
         return paths
     }
 
@@ -99,22 +108,27 @@ class MainSettings: Codable, PlistStorable {
 
     func getAppPathsAndVersions(for appNames: [String], withBundleIdentifiers bundleIdentifiers: [AppBundleIdentifier]) -> [PathVersion] {
         let fileManager = FileManager.default
-        let applicationsDirectory = "/Applications"
+        let home = fileManager.homeDirectoryForCurrentUser.path
+        let searchDirectories = [
+            "/Applications",
+            home + "/Applications",
+            home + "/Applications/JetBrains Toolbox",
+        ]
+        var seenPaths = Set<String>()
         var appPathsAndVersions = [PathVersion]()
 
-        do {
-            let items = try fileManager.contentsOfDirectory(atPath: applicationsDirectory)
+        for directory in searchDirectories where fileManager.fileExists(atPath: directory) {
+            guard let items = try? fileManager.contentsOfDirectory(atPath: directory) else { continue }
             for item in items {
                 if appNames.contains(where: { item.lowercased().contains($0.lowercased()) }) && item.hasSuffix(".app") {
-                    let fullPath = "\(applicationsDirectory)/\(item)"
+                    let fullPath = "\(directory)/\(item)"
+                    guard seenPaths.insert(fullPath).inserted else { continue }
                     if let bid = isApp(at: fullPath, withBundleIdentifiers: bundleIdentifiers),
                        let version = getAppVersion(at: fullPath) {
                         appPathsAndVersions.append(PathVersion(path: fullPath, version: version, bundleId: bid))
                     }
                 }
             }
-        } catch {
-            print("Error while enumerating files in \(applicationsDirectory): \(error.localizedDescription)")
         }
 
         return appPathsAndVersions

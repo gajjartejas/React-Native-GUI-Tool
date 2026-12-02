@@ -32,15 +32,18 @@ class MainSettingsManager {
     func setDefaultCodeEditor(item: PathVersion) {
         mainSettings.defaultCodeEditor = item
         _ = MainSettings.writeToStorage(mainSettings)
+        NotificationCenter.default.post(name: NotificationNames.mainSettingsDidChange, object: nil)
     }
 
     func setDefaultXcodePath(item: PathVersion) {
         mainSettings.defaultXcodePath = item
         _ = MainSettings.writeToStorage(mainSettings)
+        NotificationCenter.default.post(name: NotificationNames.mainSettingsDidChange, object: nil)
     }
 
     func setDefaultAndroidStudio(item: PathVersion) {
         mainSettings.defaultAndroidStudio = item
         _ = MainSettings.writeToStorage(mainSettings)
+        NotificationCenter.default.post(name: NotificationNames.mainSettingsDidChange, object: nil)
     }
 }

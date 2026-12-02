@@ -141,6 +141,9 @@ private struct GeneralSettingsView: View {
             }
             .padding(DesignTokens.Spacing.l)
         }
+        .onAppear {
+            controller.refreshLoginState()
+        }
     }
 
     private var statusIconName: String {
@@ -195,6 +198,7 @@ private struct LocationsSettingsView: View {
                     pickerIdentifier: "settings.codeEditorPicker",
                     pathIdentifier: "settings.codeEditorPath",
                     onSelect: { controller.selectCodeEditor(path: $0) },
+                    onBrowse: { controller.browseApplication(for: "editor") },
                     onReveal: { controller.revealToolInFinder(path: controller.selectedCodeEditorPath) }
                 )
 
@@ -206,6 +210,7 @@ private struct LocationsSettingsView: View {
                     pickerIdentifier: "settings.xcodePicker",
                     pathIdentifier: "settings.xcodePath",
                     onSelect: { controller.selectXcode(path: $0) },
+                    onBrowse: { controller.browseApplication(for: "xcode") },
                     onReveal: { controller.revealToolInFinder(path: controller.selectedXcodePath) }
                 )
 
@@ -217,6 +222,7 @@ private struct LocationsSettingsView: View {
                     pickerIdentifier: "settings.androidStudioPicker",
                     pathIdentifier: "settings.androidStudioPath",
                     onSelect: { controller.selectAndroidStudio(path: $0) },
+                    onBrowse: { controller.browseApplication(for: "android") },
                     onReveal: { controller.revealToolInFinder(path: controller.selectedAndroidStudioPath) }
                 )
             }
@@ -233,6 +239,7 @@ private struct ToolLocationRow: View {
     let pickerIdentifier: String
     let pathIdentifier: String
     let onSelect: (String) -> Void
+    let onBrowse: () -> Void
     let onReveal: () -> Void
 
     var body: some View {
@@ -247,7 +254,7 @@ private struct ToolLocationRow: View {
 
                 Spacer()
 
-                if options.isEmpty {
+                if options.isEmpty && selectedPath.isEmpty {
                     Text("No compatible apps found in /Applications")
                         .font(DesignTokens.Typography.caption)
                         .foregroundStyle(DesignTokens.Colors.textSecondary)
@@ -261,6 +268,8 @@ private struct ToolLocationRow: View {
                     ) {
                         if selectedPath.isEmpty {
                             Text("Select \(title)…").tag("")
+                        } else if !options.contains(where: { $0.path == selectedPath }) {
+                            Text("\(URL(fileURLWithPath: selectedPath).lastPathComponent) (Unavailable)").tag(selectedPath)
                         }
                         ForEach(options, id: \.path) { option in
                             Text(option.nameAndVersion).tag(option.path)
@@ -282,6 +291,10 @@ private struct ToolLocationRow: View {
                     .accessibilityIdentifier(pathIdentifier)
 
                 Spacer()
+
+                Button("Browse…", action: onBrowse)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
 
                 Button("Show in Finder", action: onReveal)
                     .buttonStyle(.bordered)

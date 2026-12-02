@@ -33,10 +33,8 @@ func launchApplication(at filePath: String, using defaultApp: PathVersion) {
     config.allowsRunningApplicationSubstitution = true
     config.activates = true
 
-    if defaultApp.bundleId == .webStorm || defaultApp.bundleId == .androidStudio {
+    if defaultApp.bundleId == .webStorm || defaultApp.bundleId == .webStormEAP || defaultApp.bundleId == .androidStudio {
         config.arguments = [filePath]
-    } else {
-        config.arguments = [url.absoluteString]
     }
 
     NSWorkspace.shared.open([url], withApplicationAt: defaultAppURL, configuration: config) { app, error in
