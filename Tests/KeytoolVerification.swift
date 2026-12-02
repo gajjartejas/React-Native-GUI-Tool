@@ -29,6 +29,10 @@ enum KeytoolVerification {
         let certificate = execute(try KeytoolPolicy.plan(operation: "fingerprints", values: values, workingDirectory: root.path))
         let data = try KeytoolPolicy.certificateData(certificate.output)
         precondition(data.count > 100)
+        let pem = root.appendingPathComponent("upload.pem").path
+        let exportPlan = try KeytoolPolicy.plan(operation: "export-pem", values: values.merging(["certificate": pem]) { _, n in n }, workingDirectory: root.path)
+        _ = execute(exportPlan)
+        precondition(exportPlan.resultPath == pem && FileManager.default.fileExists(atPath: pem))
         let converted = root.appendingPathComponent("converted.p12").path
         _ = execute(try KeytoolPolicy.plan(operation: "convert", values: ["source":store,"destination":converted,"sourcepass":password,"destpass":password], workingDirectory: root.path))
         precondition(FileManager.default.fileExists(atPath: converted))

@@ -21,10 +21,16 @@ enum AdbToolPolicy {
         return [
             .init(id: "devices", title: "Refresh devices / emulators"),
             .init(id: "reverse", title: "Reverse TCP port", fields: [device, .init(id: "port", label: "TCP port", initial: "8081")]),
+            .init(id: "reverse-devtools", title: "Reverse Metro (8081) & DevTools (8097)", fields: [device]),
             .init(id: "dev-menu", title: "Open React Native dev menu", fields: [device]),
             .init(id: "reload", title: "Reload app (RR)", fields: [device]),
-            .init(id: "install", title: "Install APK", fields: [device, .init(id: "apk", label: "APK file", kind: .openFile)]),
+            .init(id: "install", title: "Install APK", fields: [device, .init(id: "apk", label: "APK file", kind: .openFile, fileExtensions: ["apk"])]),
             .init(id: "uninstall", title: "Uninstall package", fields: [device, .init(id: "package", label: "Application ID")]),
+            .init(id: "clear-data", title: "Clear app data (pm clear)", fields: [device, .init(id: "package", label: "Application ID")]),
+            .init(id: "screenshot", title: "Capture screenshot (PNG)", fields: [
+                device,
+                .init(id: "output", label: "Save screenshot as", kind: .saveFile, initial: NSHomeDirectory() + "/Desktop/device-screenshot.png", fileExtensions: ["png"]),
+            ]),
             .init(id: "restart", title: "Restart ADB server"),
             .init(id: "tcpip", title: "Enable device TCP/IP", fields: [device, .init(id: "port", label: "TCP port", initial: "5555")]),
             .init(id: "connect", title: "Connect over Wi-Fi", fields: [.init(id: "host", label: "Host / IP:port")]),
@@ -55,6 +61,21 @@ enum AdbToolPolicy {
         }
         let device = try selected(values, devices: devices)
         let prefix = ["-s", device.serial]
+        if operation == "reverse-devtools" {
+            return .init(commands: [
+                command(prefix + ["reverse", "tcp:8081", "tcp:8081"]),
+                command(prefix + ["reverse", "tcp:8097", "tcp:8097"]),
+            ])
+        }
+        if operation == "screenshot" {
+            let output = try ToolInput.file(values, "output", extensions: ["png"])
+            let remote = "/sdcard/rngui_screen_\(UUID().uuidString).png"
+            return .init(commands: [
+                command(prefix + ["shell", "screencap", "-p", remote]),
+                ToolCommand(executable: "adb", arguments: prefix + ["pull", remote, output], directory: workingDirectory, newFiles: [output]),
+                command(prefix + ["shell", "rm", "-f", remote]),
+            ], resultPath: output)
+        }
         let args: [String]
         switch operation {
         case "reverse": let port = try port(values); args = ["reverse", "tcp:" + port, "tcp:" + port]
@@ -62,6 +83,7 @@ enum AdbToolPolicy {
         case "reload": args = ["shell", "input", "text", "RR"]
         case "install": args = ["install", "-r", try ToolInput.file(values, "apk", extensions: ["apk"])]
         case "uninstall": args = ["uninstall", try applicationID(ToolInput.required(values, "package"))]
+        case "clear-data": args = ["shell", "pm", "clear", try applicationID(ToolInput.required(values, "package"))]
         case "tcpip": args = ["tcpip", try port(values)]
         case "logcat":
             let tag = (values["tag"] ?? "").trimmingCharacters(in: .whitespaces)

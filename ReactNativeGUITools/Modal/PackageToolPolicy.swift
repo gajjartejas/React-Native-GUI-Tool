@@ -8,7 +8,7 @@ enum PackageToolPolicy {
         let packages = Array(Set(metadata.dependencies.map(\.name))).sorted()
         return [
             .init(id: "install", title: "Install dependencies", fields: [.init(id: "ci", label: "Clean install (npm ci)", kind: .toggle), .init(id: "legacy", label: "Legacy peer dependencies", kind: .toggle)]),
-            .init(id: "add", title: "Add package", fields: [.init(id: "package", label: "Package / version"), .init(id: "dev", label: "Save as dev dependency", kind: .toggle)]),
+            .init(id: "add", title: "Add package", fields: [.init(id: "package", label: "Package / version"), .init(id: "dev", label: "Save as dev dependency", kind: .toggle), .init(id: "exact", label: "Save exact version", kind: .toggle)]),
             .init(id: "remove", title: "Uninstall package", fields: [.init(id: "package", label: "Installed package", kind: .choice(packages))]),
             .init(id: "outdated", title: "Outdated packages"), .init(id: "audit", title: "Security audit"), .init(id: "audit-fix", title: "Apply audit fixes"),
             .init(id: "cache-clean", title: "Clean npm cache (force)"), .init(id: "cache-verify", title: "Verify npm cache"),
@@ -19,7 +19,7 @@ enum PackageToolPolicy {
         let args: [String]
         switch operation {
         case "install": args = [values["ci"] == "true" ? "ci" : "install"] + (values["legacy"] == "true" ? ["--legacy-peer-deps"] : [])
-        case "add": args = ["install", try ToolInput.package(values)] + (values["dev"] == "true" ? ["--save-dev"] : [])
+        case "add": args = ["install", try ToolInput.package(values)] + (values["dev"] == "true" ? ["--save-dev"] : []) + (values["exact"] == "true" ? ["--save-exact"] : [])
         case "remove": args = ["uninstall", try ToolInput.package(values)]
         case "outdated", "audit": args = [operation]
         case "audit-fix": args = ["audit", "fix"]
@@ -43,12 +43,12 @@ extension PackageToolPolicy {
     }
     static func yarnOperations(path: String) throws -> [ToolOperation] {
         let npm = try operations(path: path)
-        let packages = npm.first { $0.id == "remove" }!.fields
-        let scripts = npm.first { $0.id == "run" }!.fields
+        let packages = npm.first { $0.id == "remove" }?.fields ?? []
+        let scripts = npm.first { $0.id == "run" }?.fields ?? []
         return [
             .init(id: "version", title: "Check Yarn installation / version"),
             .init(id: "install", title: "Install dependencies", fields: [.init(id: "frozen", label: "Freeze / immutable lockfile", kind: .toggle)]),
-            .init(id: "add", title: "Add package", fields: [.init(id: "package", label: "Package / version"), .init(id: "dev", label: "Dev dependency (-D)", kind: .toggle)]),
+            .init(id: "add", title: "Add package", fields: [.init(id: "package", label: "Package / version"), .init(id: "dev", label: "Dev dependency (-D)", kind: .toggle), .init(id: "exact", label: "Exact version (-E)", kind: .toggle)]),
             .init(id: "upgrade", title: "Upgrade dependency", fields: [.init(id: "package", label: "Package / version")]),
             .init(id: "remove", title: "Remove dependency", fields: packages),
             .init(id: "why", title: "Why is a dependency installed?", fields: packages),
@@ -57,13 +57,27 @@ extension PackageToolPolicy {
         ]
     }
     static func yarnPlan(operation: String, values: [String: String], project: ProjectInfo, major: Int?) throws -> ToolPlan {
+        if major == nil && (operation == "install" || operation == "upgrade") {
+            if operation == "upgrade" {
+                _ = try ToolInput.package(values)
+            }
+            return .init(
+                commands: [.init(executable: "yarn", arguments: ["--version"], directory: project.path, environment: ["COREPACK_ENABLE_NETWORK": "0"])],
+                next: { output in
+                    guard let detected = yarnMajor(output) else {
+                        throw ToolInputError(message: "Unable to detect Yarn version. Run Check Yarn installation first.")
+                    }
+                    return try yarnPlan(operation: operation, values: values, project: project, major: detected)
+                }
+            )
+        }
         let args: [String]
         switch operation {
         case "version": args = ["--version"]
         case "install":
             guard let major = major else { throw ToolInputError(message: "Check Yarn version before installing dependencies.") }
             args = ["install"] + (values["frozen"] == "true" ? [major == 1 ? "--frozen-lockfile" : "--immutable"] : [])
-        case "add": args = ["add", try ToolInput.package(values)] + (values["dev"] == "true" ? ["-D"] : [])
+        case "add": args = ["add", try ToolInput.package(values)] + (values["dev"] == "true" ? ["-D"] : []) + (values["exact"] == "true" ? ["-E"] : [])
         case "upgrade":
             guard let major = major else { throw ToolInputError(message: "Check Yarn version before upgrading dependencies.") }
             args = [major == 1 ? "upgrade" : "up", try ToolInput.package(values)]

@@ -12,16 +12,18 @@ enum ApktoolPolicy {
             .init(id: "rebuild", title: "Rebuild", fields: [
                 .init(id: "decodedFolder", label: "Decoded folder", kind: .openDirectory),
                 .init(id: "outputAPK", label: "New unsigned APK", kind: .saveFile, fileExtensions: ["apk"]),
+                .init(id: "useAapt2", label: "Use AAPT2 (--use-aapt2)", kind: .toggle, initial: "false"),
             ]),
             .init(id: "version", title: "Check Apktool"),
         ]
     }
 
     private static func requiredPath(_ value: String?, name: String) throws -> String {
-        guard let path = value, !path.isEmpty, !path.contains("\0") else {
+        let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else {
             throw ToolInputError(message: "Choose a \(name).")
         }
-        return path
+        return trimmed
     }
 
     static func plan(operation: String, values: [String: String]) throws -> ToolPlan {
@@ -48,6 +50,7 @@ enum ApktoolPolicy {
             }
             destination = try ToolInput.file(values, "outputAPK", extensions: ["apk"])
             arguments = ["b", folder, "-o", destination]
+            if values["useAapt2"] == "true" { arguments.append("--use-aapt2") }
         default:
             throw ToolInputError(message: "Choose an APK Tool operation.")
         }

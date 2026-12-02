@@ -66,6 +66,9 @@ enum ToolInput {
     static func package(_ values: [String: String]) throws -> String {
         let value = try required(values, "package")
         guard !value.hasPrefix("-") else { throw ToolInputError(message: "Package names cannot begin with an option flag.") }
+        guard value.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+            throw ToolInputError(message: "Enter one package name without spaces.")
+        }
         return value
     }
 }
