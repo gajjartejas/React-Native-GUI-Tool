@@ -74,6 +74,7 @@ struct ProjectLibraryView: View {
     var onSelectTool: ((MainTool) -> Void)? = nil
     @State private var isDropTargeted = false
     @State private var reorder = RowReorderState()
+    @State private var pendingRemovalItem: ProjectLibraryItem?
     @FocusState private var isSearchFocused: Bool
     @FocusState private var isProjectListFocused: Bool
 
@@ -97,6 +98,24 @@ struct ProjectLibraryView: View {
             controller.handleDrop(providers: providers, at: nil)
         }
         .overlay(dropHighlightOverlay)
+        .confirmationDialog(
+            "Remove \"\(pendingRemovalItem?.name ?? "Project")\" from RnGuiTools?",
+            isPresented: Binding(
+                get: { pendingRemovalItem != nil },
+                set: { if !$0 { pendingRemovalItem = nil } }
+            ),
+            presenting: pendingRemovalItem
+        ) { item in
+            Button("Remove", role: .destructive) {
+                controller.removeProject(id: item.id)
+                pendingRemovalItem = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingRemovalItem = nil
+            }
+        } message: { _ in
+            Text("The project folder on disk will not be deleted.")
+        }
     }
 
     private var headerBar: some View {
@@ -278,7 +297,7 @@ struct ProjectLibraryView: View {
                             item: item,
                             onOpen: { controller.openProject(id: item.id) },
                             onRename: { controller.beginRename(id: item.id) },
-                            onRemove: { controller.removeProject(id: item.id) },
+                            onRemove: { pendingRemovalItem = item },
                             onEditCustomActions: { controller.openProject(id: item.id, selectingTab: 12) },
                             onAction: { action in controller.performAction(action, for: item.id) }
                         )
@@ -291,7 +310,10 @@ struct ProjectLibraryView: View {
             .listStyle(.inset)
             .focused($isProjectListFocused)
             .onDeleteCommand {
-                controller.removeSelectedProject()
+                if let id = controller.selectedProjectID,
+                   let selected = controller.items.first(where: { $0.id == id }) {
+                    pendingRemovalItem = selected
+                }
             }
             .background(
                 Button("") { controller.openSelectedProject() }
@@ -499,7 +521,7 @@ struct ReorderableRow: ViewModifier {
                         let frame = geometry.frame(in: .global)
                         Color.clear
                             .onAppear { state.frames[id] = frame }
-                            .onChange(of: frame) { state.frames[id] = $0 }
+                            .modifier(ValueChangeObserver(value: frame) { state.frames[id] = $0 })
                             .onDisappear { state.frames[id] = nil }
                     }
                 }
@@ -522,9 +544,25 @@ struct ReorderableRow: ViewModifier {
                             state.target = nil
                         }
                 )
-                .onChange(of: isDragging) { if !$0 { state.target = nil } }
+                .modifier(ValueChangeObserver(value: isDragging) { if !$0 { state.target = nil } })
         } else {
             content
+        }
+    }
+}
+
+private struct ValueChangeObserver<Value: Equatable>: ViewModifier {
+    let value: Value
+    let action: (Value) -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.onChange(of: value) { _, newValue in
+                action(newValue)
+            }
+        } else {
+            content.onChange(of: value, perform: action)
         }
     }
 }

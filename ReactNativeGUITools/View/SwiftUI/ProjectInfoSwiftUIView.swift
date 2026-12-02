@@ -20,6 +20,11 @@ struct ProjectInfoSwiftUIView: View {
         .background(DesignTokens.Colors.windowBackground)
         .tint(DesignTokens.Colors.accent)
         .frame(minWidth: 420, minHeight: 380)
+        .background(
+            Button("") { controller.triggerShortcut(.refresh) }
+                .keyboardShortcut("r", modifiers: .command)
+                .hidden()
+        )
     }
 
     private var headerSection: some View {
@@ -124,7 +129,7 @@ struct ProjectInfoSwiftUIView: View {
                     Text("Version")
                         .frame(width: 140, alignment: .leading)
                     Text("Scope")
-                        .frame(width: 110, alignment: .leading)
+                        .frame(width: 128, alignment: .leading)
                 }
                 .font(DesignTokens.Typography.captionMedium)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
@@ -156,11 +161,13 @@ struct ProjectInfoSwiftUIView: View {
                             Text(dep.scope)
                                 .font(DesignTokens.Typography.captionMedium)
                                 .foregroundStyle(DesignTokens.Colors.textSecondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, DesignTokens.Spacing.s)
                                 .padding(.vertical, 2)
                                 .background(DesignTokens.Colors.surfaceMuted)
                                 .clipShape(Capsule())
-                                .frame(width: 110, alignment: .leading)
+                                .frame(width: 128, alignment: .leading)
                         }
                         .padding(.vertical, 2)
                     }

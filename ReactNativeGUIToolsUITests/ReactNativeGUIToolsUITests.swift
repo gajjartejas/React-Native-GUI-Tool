@@ -175,6 +175,11 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
             libraryWindow.menuItems["Sort by Name"].click()
         }
 
+        // Move Library right before opening Alpha so Alpha (left) and Library (right) remain uncovered simultaneously.
+        let libTitleStart = libraryWindow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.015))
+        let libRightTarget = libraryWindow.coordinate(withNormalizedOffset: CGVector(dx: 1.5, dy: 0.015))
+        libTitleStart.press(forDuration: 0.1, thenDragTo: libRightTarget)
+
         // Open Alpha and Beta in separate workspace windows (Journey 2).
         libraryWindow.staticTexts["Alpha"].doubleClick()
         let alphaWindow = app.windows["Alpha"]

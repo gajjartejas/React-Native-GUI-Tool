@@ -49,35 +49,3 @@ struct ProjectWorkspaceView: View {
         }
     }
 }
-
-struct ToolPlaceholderView: View {
-    let title: String
-    let symbolName: String
-    let description: String
-
-    var body: some View {
-        VStack(spacing: DesignTokens.Spacing.m) {
-            Image(systemName: symbolName)
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(DesignTokens.Colors.textTertiary)
-            Text(title)
-                .font(DesignTokens.Typography.windowTitle)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-            Text(description)
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-            Text("Not Yet Implemented")
-                .font(DesignTokens.Typography.captionMedium)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .padding(.horizontal, DesignTokens.Spacing.s + DesignTokens.Spacing.xs)
-                .padding(.vertical, DesignTokens.Spacing.xs)
-                .background(DesignTokens.Colors.surfaceMuted)
-                .clipShape(Capsule())
-        }
-        .padding(DesignTokens.Spacing.xl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(DesignTokens.Colors.windowBackground)
-    }
-}

@@ -260,6 +260,7 @@ struct ToolConsoleSwiftUIView: View {
                         .font(DesignTokens.Typography.caption)
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut("k", modifiers: .command)
                 .disabled(controller.consoleText.isEmpty || controller.isRunning)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
                 .accessibilityIdentifier("tool.clearOutputButton")

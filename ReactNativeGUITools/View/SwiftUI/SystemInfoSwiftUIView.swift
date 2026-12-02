@@ -59,6 +59,7 @@ struct SystemInfoSwiftUIView: View {
                 controller.refreshDiagnostics()
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut("r", modifiers: .command)
             .disabled(controller.isScanning)
             .accessibilityIdentifier("systemInfo.refreshButton")
 
