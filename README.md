@@ -19,17 +19,11 @@
 
 ## Screenshots
 
-### Project Library & Workspace
-
-| Project Library (`ShopCraftMobile`, `FinPulseWallet`, `AeroTravelApp`, `FitTrackPro`) | Project Info & Native Identifiers |
+| Project Library | Project Info & Native Identifiers |
 | :---: | :---: |
-| <img src="Images/library.png" alt="Project Library showing example React Native projects" width="380" /> | <img src="Images/workspace-info.png" alt="Project Info workspace showing bundle IDs and dependencies" width="540" /> |
-
-### Script Runner & Developer Utilities
-
-| NPM Package Runner (Live Streaming Output) | FCM HTTP v1 Notification Composer |
-| :---: | :---: |
-| <img src="Images/workspace-npm.png" alt="NPM runner executing install in ShopCraftMobile workspace" width="500" /> | <img src="Images/fcm-tool.png" alt="FCM Notification composer standalone tool" width="380" /> |
+| <img src="Images/library.png" alt="Project Library" width="440" /> | <img src="Images/workspace-info.png" alt="Project Info & Native Identifiers" width="440" /> |
+| **NPM Package Runner** | **FCM HTTP v1 Notification Composer** |
+| <img src="Images/workspace-npm.png" alt="NPM Package Runner" width="440" /> | <img src="Images/fcm-tool.png" alt="FCM HTTP v1 Notification Composer" width="440" /> |
 
 ---
 
