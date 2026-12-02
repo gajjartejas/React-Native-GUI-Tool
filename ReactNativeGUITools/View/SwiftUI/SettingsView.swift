@@ -42,7 +42,7 @@ struct SettingsView: View {
         }
         .background(DesignTokens.Colors.windowBackground)
         .tint(DesignTokens.Colors.accent)
-        .frame(minWidth: 520, minHeight: 440)
+        .frame(minWidth: 560, minHeight: 420)
     }
 
     private var tabBar: some View {
@@ -236,7 +236,7 @@ private struct ToolLocationRow: View {
     let onReveal: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.s) {
+        HStack(spacing: DesignTokens.Spacing.s) {
             HStack(spacing: DesignTokens.Spacing.s) {
                 Image(systemName: icon)
                     .foregroundStyle(DesignTokens.Colors.accent)
@@ -244,52 +244,59 @@ private struct ToolLocationRow: View {
                 Text(title)
                     .font(DesignTokens.Typography.itemTitle)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(minWidth: 120, alignment: .leading)
 
-                Spacer()
+            Text(selectedPath.isEmpty ? "Not configured" : selectedPath)
+                .font(DesignTokens.Typography.captionMono)
+                .foregroundStyle(selectedPath.isEmpty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .layoutPriority(-1)
+                .help(selectedPath.isEmpty ? "No application selected" : selectedPath)
+                .accessibilityIdentifier(pathIdentifier)
 
-                if options.isEmpty {
-                    Text("No compatible apps found in /Applications")
-                        .font(DesignTokens.Typography.caption)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                } else {
-                    Picker(
-                        title,
-                        selection: Binding(
-                            get: { selectedPath },
-                            set: { onSelect($0) }
-                        )
-                    ) {
-                        if selectedPath.isEmpty {
-                            Text("Select \(title)…").tag("")
-                        }
-                        ForEach(options, id: \.path) { option in
-                            Text(option.nameAndVersion).tag(option.path)
-                        }
+            if options.isEmpty {
+                Text("Not found")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .help("No compatible apps found in /Applications")
+            } else {
+                Picker(
+                    title,
+                    selection: Binding(
+                        get: { selectedPath },
+                        set: { onSelect($0) }
+                    )
+                ) {
+                    if selectedPath.isEmpty {
+                        Text("Select \(title)…").tag("")
                     }
-                    .labelsHidden()
-                    .frame(width: 280, alignment: .trailing)
-                    .accessibilityIdentifier(pickerIdentifier)
+                    ForEach(options, id: \.path) { option in
+                        Text(option.nameAndVersion).tag(option.path)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityIdentifier(pickerIdentifier)
             }
 
-            HStack(spacing: DesignTokens.Spacing.s) {
-                Text(selectedPath.isEmpty ? "Not configured" : selectedPath)
-                    .font(DesignTokens.Typography.captionMono)
-                    .foregroundStyle(selectedPath.isEmpty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier(pathIdentifier)
-
-                Spacer()
-
-                Button("Show in Finder", action: onReveal)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(selectedPath.isEmpty)
+            Button(action: onReveal) {
+                Image(systemName: "folder")
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(selectedPath.isEmpty)
+            .help(selectedPath.isEmpty ? "Show in Finder" : "Show in Finder: \(selectedPath)")
+            .accessibilityLabel("Show \(title) in Finder")
         }
-        .padding(DesignTokens.Spacing.m)
+        .frame(minHeight: 24)
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .padding(.vertical, DesignTokens.Spacing.s)
         .background(DesignTokens.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.m))
         .overlay(
