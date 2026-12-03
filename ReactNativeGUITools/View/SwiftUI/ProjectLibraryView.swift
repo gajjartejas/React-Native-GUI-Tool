@@ -58,6 +58,8 @@ struct MainWindowView: View {
             switch tool {
             case .systemInfo:
                 SystemInfoSwiftUIView(controller: tools.diagnostics)
+            case .installApk:
+                InstallApkView(controller: tools.installApk)
             case .fcmNotification:
                 FcmNotificationView(controller: tools.fcmNotification)
             case .iapReceipt:

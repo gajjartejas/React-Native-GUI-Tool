@@ -325,6 +325,7 @@ private struct MVCRegressionTests {
         try verifyIapReceiptInspector()
         try verifyCodeEditorDiscoveryAndPersistence(in: directory)
         try verifyAdbStatusMenuContract()
+        try verifyInstallApkSectionContract(in: directory)
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }
@@ -713,6 +714,80 @@ private struct MVCRegressionTests {
             try expect(MainSettings.readFromStorage()?.customScrcpyPresets.isEmpty == true && qrController.selectedScrcpyPresetID == ScrcpyPreset.defaultID, "Custom preset deletion failed")
         }
         print("PASS: ADB transport parsing, USB/Wi-Fi connect-disconnect diffing, quick actions, QR pairing, Scrcpy presets, and status controller")
+    }
+
+    private static func verifyInstallApkSectionContract(in root: URL) throws {
+        let apkFile = root.appendingPathComponent("app-release.apk")
+        let badFile = root.appendingPathComponent("notes.txt")
+        let exportDir = root.appendingPathComponent("exports")
+        try Data("PK".utf8).write(to: apkFile)
+        try Data("hi".utf8).write(to: badFile)
+        try FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
+
+        let validatedPath = try InstallApkPolicy.validateApkURL(apkFile)
+        try expect(validatedPath == apkFile.resolvingSymlinksInPath().path, "Valid APK URL rejected")
+        do {
+            _ = try InstallApkPolicy.validateApkURL(badFile)
+            throw TestFailure(description: "Non-APK file accepted")
+        } catch {}
+
+        let packages = InstallApkPolicy.parsePackages("""
+        package:/data/app/~~abc==/com.demo.app-1==/base.apk=com.demo.app
+        package:/data/app/~~def==/com.alpha.tool-1==/base.apk=com.alpha.tool
+        """)
+        try expect(packages.map(\.packageName) == ["com.alpha.tool", "com.demo.app"], "Package parsing/sorting failed")
+
+        let device = AdbDevice(serial: "R5CT123", model: "Pixel 8", state: "device")
+        let installPlan = try InstallApkPolicy.installApkPlan(device: device, apkPath: apkFile.path, replaceExisting: true, grantPermissions: true)
+        try expect(installPlan.commands.first?.arguments == ["-s", "R5CT123", "install", "-r", "-g", apkFile.resolvingSymlinksInPath().path], "Install plan mismatch")
+
+        let uninstallPlan = try InstallApkPolicy.uninstallPackagePlan(device: device, packageName: "com.demo.app")
+        try expect(uninstallPlan.commands.first?.arguments == ["-s", "R5CT123", "uninstall", "com.demo.app"], "Uninstall plan mismatch")
+
+        let exportApk = try InstallApkPolicy.exportApkPlan(device: device, packageName: "com.demo.app", destinationFolder: exportDir.path)
+        let pullStep = try exportApk.next?("package:/data/app/com.demo.app/base.apk\n")
+        try expect(pullStep?.commands.first?.arguments == ["-s", "R5CT123", "pull", "/data/app/com.demo.app/base.apk", exportDir.appendingPathComponent("com.demo.app.apk").path], "Export APK pull plan mismatch")
+
+        let exportData = try InstallApkPolicy.exportAppDataPlan(device: device, packageName: "com.demo.app", destinationFolder: exportDir.path)
+        try expect(exportData.commands.count == 3 && exportData.commands[0].arguments.contains("run-as"), "Export data plan mismatch")
+
+        final class StubRunner: ToolRunning {
+            var commands: [[String]] = []
+            func run(_ plan: ToolPlan, onOutput: @escaping (Data) -> Void, completion: @escaping (ToolRunResult) -> Void) {
+                if let args = plan.commands.first?.arguments {
+                    commands.append(args)
+                }
+                let output: String
+                if plan.commands.first?.arguments == ["devices", "-l"] {
+                    output = "List of devices attached\nR5CT123 device model:Pixel_8\n"
+                } else if plan.commands.first?.arguments.contains("packages") == true {
+                    output = "package:/data/app/com.demo.app/base.apk=com.demo.app\n"
+                } else {
+                    output = "Success\n"
+                }
+                completion(.init(exitCode: 0, cancelled: false, output: output))
+            }
+            func cancel() {}
+        }
+
+        try MainActor.assumeIsolated {
+            let runner = StubRunner()
+            let controller = InstallApkController(
+                runnerFactory: { runner },
+                chooseFile: { apkFile },
+                chooseDirectory: { _ in exportDir }
+            )
+            controller.refreshDevices()
+            try expect(controller.onlineDevices.count == 1, "Refresh devices failed")
+            controller.chooseApkFile()
+            controller.installSelectedApk()
+            try expect(controller.allPackages.map(\.packageName) == ["com.demo.app"], "Install did not reload packages")
+            controller.exportApk(for: controller.allPackages[0])
+            controller.exportData(for: controller.allPackages[0])
+            controller.uninstallPackage(controller.allPackages[0])
+            try expect(controller.allPackages.isEmpty, "Uninstall did not remove package")
+        }
+        print("PASS: Install APK drag/drop validation, package list, uninstall, export APK, and export data")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

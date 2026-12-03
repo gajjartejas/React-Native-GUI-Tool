@@ -82,6 +82,9 @@
 		A1B2C3D4E5F6000200000001 /* AdbStatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000200000002 /* AdbStatusBarController.swift */; };
 		A1B2C3D4E5F6000300000001 /* AdbStatusPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000300000002 /* AdbStatusPopoverView.swift */; };
 		A1B2C3D4E5F6000400000001 /* AdbWirelessPairingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6000400000002 /* AdbWirelessPairingService.swift */; };
+		B1B2C3D4E5F6000100000001 /* InstallApkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000100000002 /* InstallApkPolicy.swift */; };
+		B1B2C3D4E5F6000200000001 /* InstallApkController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000200000002 /* InstallApkController.swift */; };
+		B1B2C3D4E5F6000300000001 /* InstallApkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D4E5F6000300000002 /* InstallApkView.swift */; };
 		7EBF1B23E6AB49EBF6A67454 /* IapReceiptInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */; };
 		6260DC5DBD23BCD0BC2E30E6 /* IapSignatureVerifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51A9701FA0FD4C49F81DF9A /* IapSignatureVerifier.swift */; };
 		1DDCEE2871E47B423BB5BFEB /* IapReceiptController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */; };
@@ -178,6 +181,9 @@
 		A1B2C3D4E5F6000200000002 /* AdbStatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdbStatusBarController.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000300000002 /* AdbStatusPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdbStatusPopoverView.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000400000002 /* AdbWirelessPairingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AdbWirelessPairingService.swift"; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000100000002 /* InstallApkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InstallApkPolicy.swift"; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000200000002 /* InstallApkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InstallApkController.swift"; sourceTree = "<group>"; };
+		B1B2C3D4E5F6000300000002 /* InstallApkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InstallApkView.swift"; sourceTree = "<group>"; };
 		BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapReceiptInspector.swift"; sourceTree = "<group>"; };
 		C51A9701FA0FD4C49F81DF9A /* IapSignatureVerifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapSignatureVerifier.swift"; sourceTree = "<group>"; };
 		64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IapReceiptController.swift"; sourceTree = "<group>"; };
@@ -272,6 +278,7 @@
 				64AB2B3E490E73FCBA3DD2FA /* IapReceiptController.swift */,
 				C8D9631B6DA770A104001812 /* FcmNotificationController.swift */,
 				A1B2C3D4E5F6000200000002 /* AdbStatusBarController.swift */,
+				B1B2C3D4E5F6000200000002 /* InstallApkController.swift */,
 				5221CC8F35C417852F4A9419 /* AppWindowRouter.swift */,
 				2A8255569917F0469DB9900B /* ProjectWorkspaceController.swift */,
 				ECED5838EAE8E6DE0F97ABB8 /* ToolSessionFactory.swift */,
@@ -318,6 +325,7 @@
 			children = (
 				BA225E9EA52307E9816A2D06 /* IapReceiptInspector.swift */,
 				D2737952A5CF8E3EB976992D /* FcmNotificationPolicy.swift */,
+				B1B2C3D4E5F6000100000002 /* InstallApkPolicy.swift */,
 				EF06419ACCF53AB013A793F4 /* ApktoolPolicy.swift */,
 				50710B57A5656212B9250C3D /* BundletoolPolicy.swift */,
 				00B47FD0E9476A7278EC4056 /* KeytoolPolicy.swift */,
@@ -399,6 +407,7 @@
 				0F2DE22D1770C955F3A8D22F /* IapReceiptInspectorView.swift */,
 				76539630BC2F6718A815F94D /* FcmNotificationView.swift */,
 				A1B2C3D4E5F6000300000002 /* AdbStatusPopoverView.swift */,
+				B1B2C3D4E5F6000300000002 /* InstallApkView.swift */,
 				514F57D74512D838CBC4388A /* ProjectWorkspaceView.swift */,
 				22B4C5776B96EBDB3CCAB924 /* ToolConsoleSwiftUIView.swift */,
 				B5B27F01E868B72B04273636 /* SystemInfoSwiftUIView.swift */,
@@ -523,6 +532,9 @@
 				6260DC5DBD23BCD0BC2E30E6 /* IapSignatureVerifier.swift in Sources */,
 				7EBF1B23E6AB49EBF6A67454 /* IapReceiptInspector.swift in Sources */,
 				2FCFB957AF829EFFA3F4E52D /* FcmNotificationView.swift in Sources */,
+				B1B2C3D4E5F6000100000001 /* InstallApkPolicy.swift in Sources */,
+				B1B2C3D4E5F6000200000001 /* InstallApkController.swift in Sources */,
+				B1B2C3D4E5F6000300000001 /* InstallApkView.swift in Sources */,
 				9FF13BBF708FB27B7F7EF3A7 /* FcmNotificationController.swift in Sources */,
 				CE3BBCB9E4184C4D74560AA3 /* FcmNotificationService.swift in Sources */,
 				A1B2C3D4E5F6000100000001 /* AdbDeviceMonitor.swift in Sources */,
