@@ -685,8 +685,19 @@ private struct MVCRegressionTests {
             qrController.pairWithCode()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
             try expect(runner.ranPlans.last?.commands.last?.arguments == ["pair", "192.168.1.88:37999", "123456"], "Pair with code command mismatch")
+
+            let presentationPreset = ScrcpyPreset.resolve(id: "presentation")
+            let scrcpyPlan = try ScrcpyToolPolicy.mirrorPlan(device: parsed[0], preset: presentationPreset)
+            let scrcpyArgs = scrcpyPlan.commands.first?.arguments ?? []
+            try expect(scrcpyArgs.contains("--max-fps") && scrcpyArgs.contains("60") && scrcpyArgs.contains("--video-codec") && scrcpyArgs.contains("h264") && scrcpyArgs.contains("--show-touches") && scrcpyArgs.contains("--always-on-top"), "Scrcpy preset plan missing expected flags")
+
+            qrController.selectScrcpyPreset(id: "high-quality")
+            try expect(MainSettings.readFromStorage()?.selectedScrcpyPresetID == "high-quality", "Scrcpy preset selection did not persist")
+            qrController.toggleMirror(for: parsed[0])
+            try expect(runner.ranPlans.last?.commands.first?.executable == "scrcpy", "Mirror toggle did not invoke scrcpy")
+            try expect((runner.ranPlans.last?.commands.first?.arguments ?? []).contains("h265"), "Mirror toggle did not use persisted high-quality preset codec")
         }
-        print("PASS: ADB transport parsing, USB/Wi-Fi connect-disconnect diffing, quick actions, QR pairing, and status controller")
+        print("PASS: ADB transport parsing, USB/Wi-Fi connect-disconnect diffing, quick actions, QR pairing, Scrcpy presets, and status controller")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

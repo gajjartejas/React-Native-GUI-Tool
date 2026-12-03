@@ -80,6 +80,9 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     @Published private(set) var isPairingInProgress: Bool = false
     @Published private(set) var notifyDeviceChanges: Bool
     @Published private(set) var showAdbStatusMenu: Bool
+    @Published private(set) var scrcpyPresets: [ScrcpyPreset] = ScrcpyPreset.defaults
+    @Published var selectedScrcpyPresetID: String
+    @Published private(set) var activeMirroringSerials: Set<String> = []
 
     var onOpenStandaloneTool: ((MainTool) -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -90,6 +93,7 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     private let notifier: AdbDeviceNotifying
     private let settingsManager: MainSettingsManager
     private let installStatusItem: Bool
+    private var mirrorRunners: [String: ToolRunning] = [:]
 
     private var statusBarItem: NSStatusItem?
     private lazy var popover: NSPopover = {
@@ -121,6 +125,7 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
         self.installStatusItem = installStatusItem
         self.showAdbStatusMenu = settingsManager.mainSettings.showAdbStatusMenu
         self.notifyDeviceChanges = settingsManager.mainSettings.notifyAdbDeviceChanges
+        self.selectedScrcpyPresetID = ScrcpyPreset.resolve(id: settingsManager.mainSettings.selectedScrcpyPresetID).id
         super.init()
 
         monitor.onSnapshot = { [weak self] snapshot in
@@ -182,6 +187,47 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     func setNotifyDeviceChanges(_ enabled: Bool) {
         notifyDeviceChanges = enabled
         settingsManager.setNotifyAdbDeviceChanges(enabled)
+    }
+
+    var selectedScrcpyPreset: ScrcpyPreset {
+        ScrcpyPreset.resolve(id: selectedScrcpyPresetID)
+    }
+
+    func selectScrcpyPreset(id: String) {
+        let resolved = ScrcpyPreset.resolve(id: id)
+        selectedScrcpyPresetID = resolved.id
+        settingsManager.setSelectedScrcpyPresetID(resolved.id)
+    }
+
+    func toggleMirror(for device: AdbDevice) {
+        if let activeRunner = mirrorRunners[device.serial] {
+            activeRunner.cancel()
+            mirrorRunners[device.serial] = nil
+            activeMirroringSerials.remove(device.serial)
+            showFeedback("Stopped mirroring \(device.displayName)", isError: false)
+            return
+        }
+
+        let preset = selectedScrcpyPreset
+        do {
+            let plan = try ScrcpyToolPolicy.mirrorPlan(device: device, preset: preset)
+            let runner = runnerFactory()
+            mirrorRunners[device.serial] = runner
+            activeMirroringSerials.insert(device.serial)
+            showFeedback("Mirroring \(device.displayName) (\(preset.name))", isError: false)
+
+            runner.run(plan, onOutput: { _ in }) { [weak self] result in
+                guard let self = self else { return }
+                self.mirrorRunners[device.serial] = nil
+                self.activeMirroringSerials.remove(device.serial)
+                if result.exitCode != 0 && !result.cancelled {
+                    let message = Self.cleanCommandError(result.output)
+                    self.showFeedback(message.isEmpty ? "Scrcpy failed for \(device.displayName)." : message, isError: true)
+                }
+            }
+        } catch {
+            showFeedback(error.localizedDescription, isError: true)
+        }
     }
 
     func toggleNotifyDeviceChanges() {

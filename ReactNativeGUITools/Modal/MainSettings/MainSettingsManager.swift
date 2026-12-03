@@ -53,4 +53,9 @@ class MainSettingsManager {
         mainSettings.notifyAdbDeviceChanges = enabled
         _ = MainSettings.writeToStorage(mainSettings)
     }
+
+    func setSelectedScrcpyPresetID(_ id: String) {
+        mainSettings.selectedScrcpyPresetID = id
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
 }
