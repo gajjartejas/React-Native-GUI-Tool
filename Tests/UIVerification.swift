@@ -371,6 +371,22 @@ enum UIVerification {
             try snapshot(installHost.view, to: output)
             installWindow.close()
             print("PASS: Install APK section renders drop zone, package list, export & uninstall actions; screenshot \(output.path)")
+        } else if issue == "140" {
+            let sc = SettingsController()
+            var drive = DriveUploadSettings()
+            drive.autoUploadAfterBuild = true
+            drive.destinationKind = .syncedFolder
+            drive.folderPath = "/Users/developer/Google Drive/My Drive/RnBuilds"
+            drive.includeChecksumFile = true
+            sc.updateDriveUpload(drive)
+            sc.selectedTab = .drive
+            let settingsHost = NSHostingController(rootView: SettingsView(controller: sc))
+            let settingsWindow = NSWindow(contentViewController: settingsHost)
+            settingsWindow.setContentSize(NSSize(width: 560, height: 420))
+            settingsWindow.makeKeyAndOrderFront(nil)
+            try snapshot(settingsHost.view, to: output)
+            settingsWindow.close()
+            print("PASS: Settings Drive upload tab renders folder/checksum/auto-upload options; screenshot \(output.path)")
             return
         } else {
             fatalError("Unsupported UI verification issue \(issue)")

@@ -222,6 +222,7 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
     }
 
     func testSettingsAICodeEditorDiscovery() throws {
+    func testSettingsDriveUploadTab() throws {
         let app = launchApp()
         let window = app.windows["RnGuiTools"]
         XCTAssertTrue(window.waitForExistence(timeout: 15))
@@ -282,6 +283,15 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         XCTAssertTrue(libraryWindow.buttons["installApk.installButton"].exists)
         XCTAssertTrue(libraryWindow.textFields["installApk.packageSearchField"].exists)
         XCTAssertTrue(libraryWindow.buttons["installApk.loadPackagesButton"].exists)
+        settingsWindow.buttons["settings.tab.drive"].click()
+        let autoToggle = settingsWindow.checkBoxes["settings.driveAutoUploadToggle"]
+        let checksumToggle = settingsWindow.checkBoxes["settings.driveChecksumToggle"]
+        XCTAssertTrue(autoToggle.waitForExistence(timeout: 4))
+        XCTAssertTrue(checksumToggle.exists)
+        XCTAssertTrue(settingsWindow.buttons["settings.driveChooseFolderButton"].exists)
+
+        autoToggle.click()
+        XCTAssertEqual(autoToggle.value as? Int, 1)
     }
 
     func testColdLaunchAndWorkspaceJourneys() throws {

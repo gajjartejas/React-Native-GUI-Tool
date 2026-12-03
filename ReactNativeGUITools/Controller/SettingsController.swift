@@ -10,6 +10,7 @@ import Foundation
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general = "General"
     case locations = "Locations"
+    case drive = "Drive"
 
     var id: String { rawValue }
 
@@ -17,6 +18,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape"
         case .locations: return "folder.badge.gearshape"
+        case .drive: return "icloud.and.arrow.up"
         }
     }
 }
@@ -39,21 +41,26 @@ final class SettingsController: ObservableObject {
     @Published private(set) var isLoginBusy: Bool = false
     @Published var showAdbStatusMenu: Bool = true
     @Published var notifyAdbDeviceChanges: Bool = true
+    @Published var driveUpload: DriveUploadSettings = DriveUploadSettings()
+    @Published var driveApiToken: String = ""
     @Published var statusMessage: String?
 
     var loginService: LoginItemManaging
     var openLoginSettings: () -> Void
 
     private let settingsManager: MainSettingsManager
+    private let driveTokenStore: DriveTokenStoring
     private var loginRequest = UUID()
 
     init(
         settingsManager: MainSettingsManager = .shared,
         loginService: LoginItemManaging = LoginItemService(),
+        driveTokenStore: DriveTokenStoring = KeychainDriveTokenStore(),
         openLoginSettings: @escaping () -> Void = LoginItemService.openSettings
     ) {
         self.settingsManager = settingsManager
         self.loginService = loginService
+        self.driveTokenStore = driveTokenStore
         self.openLoginSettings = openLoginSettings
         reloadLocations()
         refreshLoginState(enabled: nil)
@@ -70,6 +77,8 @@ final class SettingsController: ObservableObject {
         selectedAndroidStudioPath = settings.defaultAndroidStudio?.path ?? ""
         showAdbStatusMenu = settings.showAdbStatusMenu
         notifyAdbDeviceChanges = settings.notifyAdbDeviceChanges
+        driveUpload = settings.driveUpload
+        driveApiToken = driveTokenStore.loadToken() ?? ""
     }
 
     func setShowAdbStatusMenu(_ enabled: Bool) {
@@ -80,6 +89,31 @@ final class SettingsController: ObservableObject {
     func setNotifyAdbDeviceChanges(_ enabled: Bool) {
         notifyAdbDeviceChanges = enabled
         settingsManager.setNotifyAdbDeviceChanges(enabled)
+    }
+
+    func updateDriveUpload(_ updated: DriveUploadSettings) {
+        driveUpload = updated
+        settingsManager.setDriveUpload(updated)
+        statusMessage = nil
+    }
+
+    func chooseDriveFolder() {
+        let panel = NSOpenPanel()
+        panel.prompt = "Select Drive Folder"
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            var next = driveUpload
+            next.folderPath = url.path
+            updateDriveUpload(next)
+        }
+    }
+
+    func saveDriveApiToken() {
+        driveTokenStore.saveToken(driveApiToken)
+        statusMessage = "Saved Google Drive token to Keychain."
     }
 
     func setInstalledTools(

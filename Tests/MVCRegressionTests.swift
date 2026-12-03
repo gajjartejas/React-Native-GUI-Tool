@@ -326,6 +326,7 @@ private struct MVCRegressionTests {
         try verifyCodeEditorDiscoveryAndPersistence(in: directory)
         try verifyAdbStatusMenuContract()
         try verifyInstallApkSectionContract(in: directory)
+        try verifyDriveAutoUploadContract(in: directory)
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }
@@ -788,6 +789,90 @@ private struct MVCRegressionTests {
             try expect(controller.allPackages.isEmpty, "Uninstall did not remove package")
         }
         print("PASS: Install APK drag/drop validation, package list, uninstall, export APK, and export data")
+    }
+
+    private static func verifyDriveAutoUploadContract(in root: URL) throws {
+        let proj = root.appendingPathComponent("DriveFixtureApp")
+        let gradleDir = proj.appendingPathComponent("android/app")
+        let apkOutDir = proj.appendingPathComponent("android/app/build/outputs/apk/release")
+        let driveDir = root.appendingPathComponent("DriveSync")
+        try FileManager.default.createDirectory(at: gradleDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: apkOutDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: driveDir, withIntermediateDirectories: true)
+
+        try Data("""
+        android {
+            defaultConfig {
+                versionCode 42
+                versionName "2.4.0"
+            }
+        }
+        """.utf8).write(to: gradleDir.appendingPathComponent("build.gradle"))
+
+        let apkURL = apkOutDir.appendingPathComponent("app-release.apk")
+        try Data("fixture-apk-binary".utf8).write(to: apkURL)
+
+        let detected = DriveUploadPolicy.detectLatestArtifact(in: proj.appendingPathComponent("android/app/build/outputs/apk"), isBundle: false)
+        try expect(detected?.resolvingSymlinksInPath().path == apkURL.resolvingSymlinksInPath().path, "Failed to detect generated APK")
+
+        let metadata = try DriveUploadPolicy.prepareArtifact(fileURL: apkURL, projectPath: proj.path, appName: "DemoApp")
+        try expect(metadata.version == "2.4.0(42)", "Unexpected parsed Android version: \(metadata.version)")
+        try expect(metadata.sha256.count == 64, "Invalid SHA-256 hex length")
+        try expect(metadata.uploadFilename == "DemoApp-v2.4.0(42)-\(metadata.shortChecksum).apk", "Unexpected upload filename: \(metadata.uploadFilename)")
+
+        let multipart = try DriveUploadPolicy.buildMultipartBody(
+            filename: metadata.uploadFilename,
+            mimeType: "application/vnd.android.package-archive",
+            folderID: "folder123",
+            description: "SHA-256: \(metadata.sha256)",
+            fileData: Data("abc".utf8),
+            boundary: "b123"
+        )
+        let multipartText = String(decoding: multipart, as: UTF8.self)
+        try expect(multipartText.contains("folder123") && multipartText.contains(metadata.uploadFilename), "Multipart body missing metadata")
+
+        var uploadSettings = DriveUploadSettings()
+        uploadSettings.autoUploadAfterBuild = true
+        uploadSettings.destinationKind = .syncedFolder
+        uploadSettings.folderPath = driveDir.path
+        uploadSettings.includeChecksumFile = true
+
+        final class MemoryTokenStore: DriveTokenStoring {
+            var token: String?
+            func loadToken() -> String? { token }
+            func saveToken(_ token: String?) { self.token = token }
+        }
+
+        let service = DriveUploadService(tokenStore: MemoryTokenStore())
+        var receipt: DriveUploadReceipt?
+        var uploadError: Error?
+        var finished = false
+        service.upload(artifact: metadata, settings: uploadSettings) { result in
+            switch result {
+            case .success(let r): receipt = r
+            case .failure(let e): uploadError = e
+            }
+            finished = true
+        }
+        let deadline = Date(timeIntervalSinceNow: 3.0)
+        while !finished && Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        try expect(finished && uploadError == nil && receipt?.artifactFilename == metadata.uploadFilename, "Synced Drive upload failed")
+        try expect(FileManager.default.fileExists(atPath: driveDir.appendingPathComponent(metadata.uploadFilename).path), "Uploaded APK missing in Drive folder")
+        let sidecar = try String(contentsOf: driveDir.appendingPathComponent(metadata.checksumFilename), encoding: .utf8)
+        try expect(sidecar == metadata.checksumContent, "Checksum sidecar content mismatch")
+
+        try MainActor.assumeIsolated {
+            let tokenStore = MemoryTokenStore()
+            let sc = SettingsController(driveTokenStore: tokenStore)
+            sc.updateDriveUpload(uploadSettings)
+            try expect(MainSettings.readFromStorage()?.driveUpload == uploadSettings, "Drive upload settings did not persist")
+            sc.driveApiToken = "secret-oauth-token"
+            sc.saveDriveApiToken()
+            try expect(tokenStore.token == "secret-oauth-token", "Drive token store did not save token")
+        }
+        print("PASS: Drive auto-upload version/SHA-256 naming, synced folder copy, sidecar checksum, multipart API body, and settings persistence")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

@@ -151,6 +151,7 @@ class MainSettings: Codable, PlistStorable {
     var notifyAdbDeviceChanges: Bool = true
     var selectedScrcpyPresetID: String = ScrcpyPreset.defaultID
     var customScrcpyPresets: [ScrcpyPreset] = []
+    var driveUpload: DriveUploadSettings = DriveUploadSettings()
 
     enum CodingKeys: String, CodingKey {
         case defaultCodeEditor
@@ -160,6 +161,7 @@ class MainSettings: Codable, PlistStorable {
         case notifyAdbDeviceChanges
         case selectedScrcpyPresetID
         case customScrcpyPresets
+        case driveUpload
     }
 
     init() {
@@ -183,6 +185,7 @@ class MainSettings: Codable, PlistStorable {
         notifyAdbDeviceChanges = try container.decodeIfPresent(Bool.self, forKey: .notifyAdbDeviceChanges) ?? true
         selectedScrcpyPresetID = try container.decodeIfPresent(String.self, forKey: .selectedScrcpyPresetID) ?? ScrcpyPreset.defaultID
         customScrcpyPresets = try container.decodeIfPresent([ScrcpyPreset].self, forKey: .customScrcpyPresets) ?? []
+        driveUpload = try container.decodeIfPresent(DriveUploadSettings.self, forKey: .driveUpload) ?? DriveUploadSettings()
     }
 
     func getCodeEditorsaths(in searchDirectories: [String] = MainSettings.defaultApplicationSearchDirectories) -> [PathVersion] {
