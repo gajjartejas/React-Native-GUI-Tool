@@ -83,6 +83,16 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     @Published private(set) var scrcpyPresets: [ScrcpyPreset] = ScrcpyPreset.defaults
     @Published var selectedScrcpyPresetID: String
     @Published private(set) var activeMirroringSerials: Set<String> = []
+    @Published var isCustomPresetEditorVisible: Bool = false
+    @Published var customPresetName: String = ""
+    @Published var customPresetMaxSize: Int = 1080
+    @Published var customPresetMaxFps: Int = 60
+    @Published var customPresetBitrate: String = "8M"
+    @Published var customPresetCodec: String = "h264"
+    @Published var customPresetStayAwake: Bool = true
+    @Published var customPresetTurnScreenOff: Bool = false
+    @Published var customPresetShowTouches: Bool = false
+    @Published var customPresetAlwaysOnTop: Bool = false
 
     var onOpenStandaloneTool: ((MainTool) -> Void)?
     var onOpenSettings: (() -> Void)?
@@ -125,7 +135,12 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
         self.installStatusItem = installStatusItem
         self.showAdbStatusMenu = settingsManager.mainSettings.showAdbStatusMenu
         self.notifyDeviceChanges = settingsManager.mainSettings.notifyAdbDeviceChanges
-        self.selectedScrcpyPresetID = ScrcpyPreset.resolve(id: settingsManager.mainSettings.selectedScrcpyPresetID).id
+        let customPresets = settingsManager.mainSettings.customScrcpyPresets
+        self.scrcpyPresets = ScrcpyPreset.allPresets(custom: customPresets)
+        self.selectedScrcpyPresetID = ScrcpyPreset.resolve(
+            id: settingsManager.mainSettings.selectedScrcpyPresetID,
+            custom: customPresets
+        ).id
         super.init()
 
         monitor.onSnapshot = { [weak self] snapshot in
@@ -190,13 +205,46 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     }
 
     var selectedScrcpyPreset: ScrcpyPreset {
-        ScrcpyPreset.resolve(id: selectedScrcpyPresetID)
+        ScrcpyPreset.resolve(id: selectedScrcpyPresetID, custom: settingsManager.mainSettings.customScrcpyPresets)
     }
 
     func selectScrcpyPreset(id: String) {
-        let resolved = ScrcpyPreset.resolve(id: id)
+        let resolved = ScrcpyPreset.resolve(id: id, custom: settingsManager.mainSettings.customScrcpyPresets)
         selectedScrcpyPresetID = resolved.id
         settingsManager.setSelectedScrcpyPresetID(resolved.id)
+    }
+
+    func saveCustomScrcpyPreset() {
+        do {
+            let preset = try ScrcpyPreset.validatedCustom(
+                name: customPresetName,
+                maxSize: customPresetMaxSize,
+                maxFps: customPresetMaxFps,
+                bitrate: customPresetBitrate,
+                videoCodec: customPresetCodec,
+                stayAwake: customPresetStayAwake,
+                turnScreenOff: customPresetTurnScreenOff,
+                showTouches: customPresetShowTouches,
+                alwaysOnTop: customPresetAlwaysOnTop
+            )
+            settingsManager.addCustomScrcpyPreset(preset)
+            scrcpyPresets = ScrcpyPreset.allPresets(custom: settingsManager.mainSettings.customScrcpyPresets)
+            selectedScrcpyPresetID = preset.id
+            customPresetName = ""
+            isCustomPresetEditorVisible = false
+            showFeedback("Saved preset \"\(preset.name)\"", isError: false)
+        } catch {
+            showFeedback(error.localizedDescription, isError: true)
+        }
+    }
+
+    func deleteSelectedCustomPreset() {
+        let current = selectedScrcpyPreset
+        guard current.isCustom else { return }
+        settingsManager.removeCustomScrcpyPreset(id: current.id)
+        scrcpyPresets = ScrcpyPreset.allPresets(custom: settingsManager.mainSettings.customScrcpyPresets)
+        selectedScrcpyPresetID = settingsManager.mainSettings.selectedScrcpyPresetID
+        showFeedback("Removed preset \"\(current.name)\"", isError: false)
     }
 
     func toggleMirror(for device: AdbDevice) {
@@ -430,6 +478,8 @@ final class AdbStatusBarController: NSObject, ObservableObject, NSPopoverDelegat
     private func syncSettings() {
         let settings = settingsManager.mainSettings
         notifyDeviceChanges = settings.notifyAdbDeviceChanges
+        scrcpyPresets = ScrcpyPreset.allPresets(custom: settings.customScrcpyPresets)
+        selectedScrcpyPresetID = ScrcpyPreset.resolve(id: settings.selectedScrcpyPresetID, custom: settings.customScrcpyPresets).id
         if showAdbStatusMenu != settings.showAdbStatusMenu {
             showAdbStatusMenu = settings.showAdbStatusMenu
             syncStatusBarVisibility()

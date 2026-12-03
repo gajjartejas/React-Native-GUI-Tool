@@ -346,9 +346,10 @@ enum UIVerification {
                 adbAvailable: true
             )
             adbController.selectScrcpyPreset(id: "high-quality")
+            adbController.isCustomPresetEditorVisible = true
             let popoverHost = NSHostingController(rootView: AdbStatusPopoverView(controller: adbController))
             let popoverWindow = NSWindow(contentViewController: popoverHost)
-            popoverWindow.setContentSize(NSSize(width: 400, height: 340))
+            popoverWindow.setContentSize(NSSize(width: 400, height: 470))
             popoverWindow.makeKeyAndOrderFront(nil)
             try snapshot(popoverHost.view, to: output)
             popoverWindow.close()

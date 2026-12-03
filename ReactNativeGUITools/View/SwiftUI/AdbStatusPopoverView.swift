@@ -26,8 +26,13 @@ struct AdbStatusPopoverView: View {
                 Divider()
             }
 
-            if !controller.devices.isEmpty {
+            if !controller.devices.isEmpty || controller.isCustomPresetEditorVisible {
                 scrcpyPresetBar
+                Divider()
+            }
+
+            if controller.isCustomPresetEditorVisible {
+                customPresetEditor
                 Divider()
             }
 
@@ -305,10 +310,126 @@ struct AdbStatusPopoverView: View {
                 .truncationMode(.tail)
                 .help(controller.selectedScrcpyPreset.summary)
                 .accessibilityIdentifier("adbPopover.scrcpyPresetSummary")
+
+            if controller.selectedScrcpyPreset.isCustom {
+                Button {
+                    controller.deleteSelectedCustomPreset()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(DesignTokens.Colors.error)
+                .help("Delete selected custom preset")
+                .accessibilityIdentifier("adbPopover.deletePresetButton")
+            }
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    controller.isCustomPresetEditorVisible.toggle()
+                }
+            } label: {
+                Image(systemName: controller.isCustomPresetEditorVisible ? "minus" : "plus")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .help("Create custom Scrcpy preset")
+            .accessibilityIdentifier("adbPopover.addPresetButton")
         }
         .padding(.horizontal, DesignTokens.Spacing.m)
         .padding(.vertical, DesignTokens.Spacing.xs + 2)
         .background(DesignTokens.Colors.surface)
+    }
+
+    private var customPresetEditor: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.s) {
+            HStack(spacing: DesignTokens.Spacing.s) {
+                TextField("Preset name (e.g. Demo 1080p)", text: $controller.customPresetName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.body)
+                    .accessibilityIdentifier("adbPopover.customPresetName")
+            }
+
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Picker("Resolution", selection: $controller.customPresetMaxSize) {
+                    ForEach(ScrcpyPreset.resolutionPresets, id: \.maxSize) { item in
+                        Text(item.label).tag(item.maxSize)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .help("Max resolution")
+
+                Picker("Codec", selection: $controller.customPresetCodec) {
+                    ForEach(ScrcpyToolPolicy.supportedCodecs, id: \.self) { codec in
+                        Text(codec.uppercased()).tag(codec)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 74)
+                .help("Video codec")
+
+                Picker("Bitrate", selection: $controller.customPresetBitrate) {
+                    ForEach(ScrcpyPreset.bitratePresets, id: \.self) { rate in
+                        Text(rate).tag(rate)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 66)
+                .help("Video bit rate")
+
+                Picker("FPS", selection: $controller.customPresetMaxFps) {
+                    ForEach(ScrcpyPreset.fpsPresets, id: \.self) { fps in
+                        Text("\(fps)fps").tag(fps)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 72)
+                .help("Max frame rate")
+            }
+
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Toggle("Awake", isOn: $controller.customPresetStayAwake)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("Screen off", isOn: $controller.customPresetTurnScreenOff)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("Touches", isOn: $controller.customPresetShowTouches)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("On top", isOn: $controller.customPresetAlwaysOnTop)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+            }
+            .font(DesignTokens.Typography.caption)
+
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        controller.isCustomPresetEditorVisible = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Save Preset") {
+                    controller.saveCustomScrcpyPreset()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(controller.customPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("adbPopover.saveCustomPresetButton")
+            }
+        }
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .padding(.vertical, DesignTokens.Spacing.s)
+        .background(DesignTokens.Colors.surfaceMuted)
     }
 
     @ViewBuilder

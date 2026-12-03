@@ -150,6 +150,7 @@ class MainSettings: Codable, PlistStorable {
     var showAdbStatusMenu: Bool = true
     var notifyAdbDeviceChanges: Bool = true
     var selectedScrcpyPresetID: String = ScrcpyPreset.defaultID
+    var customScrcpyPresets: [ScrcpyPreset] = []
 
     enum CodingKeys: String, CodingKey {
         case defaultCodeEditor
@@ -158,6 +159,7 @@ class MainSettings: Codable, PlistStorable {
         case showAdbStatusMenu
         case notifyAdbDeviceChanges
         case selectedScrcpyPresetID
+        case customScrcpyPresets
     }
 
     init() {
@@ -180,6 +182,7 @@ class MainSettings: Codable, PlistStorable {
         showAdbStatusMenu = try container.decodeIfPresent(Bool.self, forKey: .showAdbStatusMenu) ?? true
         notifyAdbDeviceChanges = try container.decodeIfPresent(Bool.self, forKey: .notifyAdbDeviceChanges) ?? true
         selectedScrcpyPresetID = try container.decodeIfPresent(String.self, forKey: .selectedScrcpyPresetID) ?? ScrcpyPreset.defaultID
+        customScrcpyPresets = try container.decodeIfPresent([ScrcpyPreset].self, forKey: .customScrcpyPresets) ?? []
     }
 
     func getCodeEditorsaths(in searchDirectories: [String] = MainSettings.defaultApplicationSearchDirectories) -> [PathVersion] {

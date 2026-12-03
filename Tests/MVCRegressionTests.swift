@@ -696,6 +696,21 @@ private struct MVCRegressionTests {
             qrController.toggleMirror(for: parsed[0])
             try expect(runner.ranPlans.last?.commands.first?.executable == "scrcpy", "Mirror toggle did not invoke scrcpy")
             try expect((runner.ranPlans.last?.commands.first?.arguments ?? []).contains("h265"), "Mirror toggle did not use persisted high-quality preset codec")
+
+            // Custom preset creation, persistence, execution, and deletion
+            qrController.customPresetName = "My AV1 720p"
+            qrController.customPresetMaxSize = 720
+            qrController.customPresetCodec = "av1"
+            qrController.customPresetBitrate = "6M"
+            qrController.customPresetMaxFps = 90
+            qrController.saveCustomScrcpyPreset()
+            try expect(qrController.selectedScrcpyPreset.name == "My AV1 720p" && qrController.selectedScrcpyPreset.isCustom, "Custom preset was not selected")
+            try expect(MainSettings.readFromStorage()?.customScrcpyPresets.count == 1, "Custom preset did not persist")
+            qrController.toggleMirror(for: parsed[1])
+            let customArgs = runner.ranPlans.last?.commands.first?.arguments ?? []
+            try expect(customArgs.contains("av1") && customArgs.contains("720") && customArgs.contains("6M") && customArgs.contains("90"), "Custom preset args mismatch")
+            qrController.deleteSelectedCustomPreset()
+            try expect(MainSettings.readFromStorage()?.customScrcpyPresets.isEmpty == true && qrController.selectedScrcpyPresetID == ScrcpyPreset.defaultID, "Custom preset deletion failed")
         }
         print("PASS: ADB transport parsing, USB/Wi-Fi connect-disconnect diffing, quick actions, QR pairing, Scrcpy presets, and status controller")
     }

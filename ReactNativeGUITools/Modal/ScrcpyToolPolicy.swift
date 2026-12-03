@@ -17,7 +17,24 @@ struct ScrcpyPreset: Identifiable, Codable, Equatable {
         return "\(sizeText)·\(maxFps)fps·\(bitrate)·\(videoCodec.uppercased())"
     }
 
+    var isCustom: Bool {
+        id.hasPrefix("custom-")
+    }
+
     static let defaultID = "balanced"
+
+    static let resolutionPresets: [(label: String, maxSize: Int)] = [
+        ("Native", 0),
+        ("2160p (4K)", 2160),
+        ("1920p (FHD)", 1920),
+        ("1440p (QHD)", 1440),
+        ("1080p", 1080),
+        ("720p (HD)", 720),
+        ("480p", 480)
+    ]
+
+    static let fpsPresets: [Int] = [30, 60, 90, 120]
+    static let bitratePresets: [String] = ["2M", "4M", "6M", "8M", "12M", "16M", "24M"]
 
     static let defaults: [ScrcpyPreset] = [
         ScrcpyPreset(
@@ -33,8 +50,32 @@ struct ScrcpyPreset: Identifiable, Codable, Equatable {
             alwaysOnTop: false
         ),
         ScrcpyPreset(
+            id: "1080p-h264",
+            name: "1080p · H264",
+            maxSize: 1080,
+            maxFps: 60,
+            bitrate: "8M",
+            videoCodec: "h264",
+            stayAwake: true,
+            turnScreenOff: false,
+            showTouches: false,
+            alwaysOnTop: false
+        ),
+        ScrcpyPreset(
+            id: "720p-h264",
+            name: "720p · H264",
+            maxSize: 720,
+            maxFps: 60,
+            bitrate: "4M",
+            videoCodec: "h264",
+            stayAwake: true,
+            turnScreenOff: false,
+            showTouches: false,
+            alwaysOnTop: false
+        ),
+        ScrcpyPreset(
             id: "high-quality",
-            name: "High Quality",
+            name: "Native · H265",
             maxSize: 0,
             maxFps: 60,
             bitrate: "16M",
@@ -45,12 +86,12 @@ struct ScrcpyPreset: Identifiable, Codable, Equatable {
             alwaysOnTop: false
         ),
         ScrcpyPreset(
-            id: "low-latency",
-            name: "Low Latency",
+            id: "av1-1080p",
+            name: "1080p · AV1",
             maxSize: 1080,
             maxFps: 60,
-            bitrate: "4M",
-            videoCodec: "h264",
+            bitrate: "6M",
+            videoCodec: "av1",
             stayAwake: true,
             turnScreenOff: false,
             showTouches: false,
@@ -82,11 +123,60 @@ struct ScrcpyPreset: Identifiable, Codable, Equatable {
         )
     ]
 
-    static func resolve(id: String?) -> ScrcpyPreset {
-        if let id = id, let match = defaults.first(where: { $0.id == id }) {
+    static func allPresets(custom: [ScrcpyPreset]) -> [ScrcpyPreset] {
+        defaults + custom
+    }
+
+    static func resolve(id: String?, custom: [ScrcpyPreset] = []) -> ScrcpyPreset {
+        let all = allPresets(custom: custom)
+        if let id = id, let match = all.first(where: { $0.id == id }) {
             return match
         }
         return defaults[0]
+    }
+
+    static func validatedCustom(
+        id: String = "custom-\(UUID().uuidString)",
+        name: String,
+        maxSize: Int,
+        maxFps: Int,
+        bitrate: String,
+        videoCodec: String,
+        stayAwake: Bool,
+        turnScreenOff: Bool,
+        showTouches: Bool,
+        alwaysOnTop: Bool
+    ) throws -> ScrcpyPreset {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else {
+            throw ToolInputError(message: "Enter a preset name.")
+        }
+        guard (0...16384).contains(maxSize) else {
+            throw ToolInputError(message: "Resolution must be between 0 and 16384.")
+        }
+        guard (0...240).contains(maxFps) else {
+            throw ToolInputError(message: "Frame rate must be between 0 and 240.")
+        }
+        let trimmedBitrate = bitrate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedBitrate.range(of: #"^[1-9][0-9]*[KMGkmg]?$"#, options: .regularExpression) != nil else {
+            throw ToolInputError(message: "Enter a bit rate such as 8M or 8000000.")
+        }
+        let normalizedCodec = videoCodec.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard ScrcpyToolPolicy.supportedCodecs.contains(normalizedCodec) else {
+            throw ToolInputError(message: "Select a supported video codec (h264, h265, av1).")
+        }
+        return ScrcpyPreset(
+            id: id.hasPrefix("custom-") ? id : "custom-\(id)",
+            name: trimmedName,
+            maxSize: maxSize,
+            maxFps: maxFps,
+            bitrate: trimmedBitrate,
+            videoCodec: normalizedCodec,
+            stayAwake: stayAwake,
+            turnScreenOff: turnScreenOff,
+            showTouches: showTouches,
+            alwaysOnTop: alwaysOnTop
+        )
     }
 }
 
