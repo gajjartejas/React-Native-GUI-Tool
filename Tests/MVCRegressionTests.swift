@@ -327,6 +327,7 @@ private struct MVCRegressionTests {
         try verifyAdbStatusMenuContract()
         try verifyInstallApkSectionContract(in: directory)
         try verifyDriveAutoUploadContract(in: directory)
+        try verifyMainThreadResponsivenessContract()
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }
@@ -873,6 +874,47 @@ private struct MVCRegressionTests {
             try expect(tokenStore.token == "secret-oauth-token", "Drive token store did not save token")
         }
         print("PASS: Drive auto-upload version/SHA-256 naming, synced folder copy, sidecar checksum, multipart API body, and settings persistence")
+    }
+
+    private static func verifyMainThreadResponsivenessContract() throws {
+        final class BurstRunner: ToolRunning {
+            func run(_ plan: ToolPlan, onOutput: @escaping (Data) -> Void, completion: @escaping (ToolRunResult) -> Void) {
+                for i in 0..<40 {
+                    onOutput(Data("line-\(i)\n".utf8))
+                }
+                completion(.init(exitCode: 0, cancelled: false, output: "done"))
+            }
+            func cancel() {}
+        }
+
+        try MainActor.assumeIsolated {
+            let session = ToolSessionController(
+                title: "Throttle Check",
+                subtitle: "",
+                scope: .standalone(
+                    operations: { [.init(id: "noop", title: "Noop")] },
+                    plan: { _, _ in .init(commands: [.init(executable: "echo", arguments: ["ok"], directory: NSHomeDirectory())]) }
+                )
+            )
+            session.makeRunner = { BurstRunner() }
+            session.reloadOperations()
+            let deadline = Date(timeIntervalSinceNow: 2.0)
+            while session.operations.isEmpty && Date() < deadline {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            }
+            try expect(!session.operations.isEmpty, "Session operations did not load")
+            session.runOperation()
+            try expect(session.consoleText.contains("line-0") && session.consoleText.contains("line-39"), "Streaming flush dropped final console lines")
+
+            let sc = SettingsController()
+            try expect(sc.isLoadingLocations, "SettingsController.reloadLocations should run asynchronously")
+            let scDeadline = Date(timeIntervalSinceNow: 3.0)
+            while sc.isLoadingLocations && Date() < scDeadline {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            }
+            try expect(!sc.isLoadingLocations, "Async SettingsController location scan did not finish")
+        }
+        print("PASS: Streaming console throttling/flush and async Settings location scan")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

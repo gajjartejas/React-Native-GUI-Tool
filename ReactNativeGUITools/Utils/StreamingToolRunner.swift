@@ -26,12 +26,25 @@ final class StreamingToolRunner: ToolRunning {
                         if isCancelled { break }
                         let heading = Data(("\n$ " + command.display + "\n").utf8)
                         DispatchQueue.main.async { onOutput(heading) }
+                        var pendingBatch = Data()
+                        var lastFlush = Date.distantPast
+                        let flushBatch: () -> Void = {
+                            guard !pendingBatch.isEmpty else { return }
+                            let chunk = pendingBatch
+                            pendingBatch.removeAll(keepingCapacity: true)
+                            lastFlush = Date()
+                            DispatchQueue.main.async { onOutput(chunk) }
+                        }
                         exitCode = try execute(command) { data in
                             collected.append(data); stepOutput.append(data)
                             if collected.count > 1_000_000 { collected.removeFirst(collected.count - 1_000_000) }
                             if stepOutput.count > 1_000_000 { stepOutput.removeFirst(stepOutput.count - 1_000_000) }
-                            DispatchQueue.main.async { onOutput(data) }
+                            pendingBatch.append(data)
+                            if pendingBatch.count >= 16_384 || Date().timeIntervalSince(lastFlush) >= 0.08 {
+                                flushBatch()
+                            }
                         }
+                        flushBatch()
                         if exitCode != 0 { break }
                     }
                     if exitCode != 0 || isCancelled { break }
