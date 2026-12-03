@@ -9,6 +9,7 @@ import Cocoa
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var projectListContexMenu: ProjectListStatusBarMenuController!
+    var adbStatusBarController: AdbStatusBarController!
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         let projectInfos = ProjectInfoManager.shared.get(type: .menu)
@@ -24,6 +25,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         projectListContexMenu = menuController
+
+        let adbController = AdbStatusBarController()
+        adbController.onOpenStandaloneTool = { tool in
+            Task { @MainActor in
+                AppWindowRouter.shared.showTool(tool)
+            }
+        }
+        adbController.onOpenSettings = {
+            Task { @MainActor in
+                AppWindowRouter.shared.showSettings()
+            }
+        }
+        adbStatusBarController = adbController
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

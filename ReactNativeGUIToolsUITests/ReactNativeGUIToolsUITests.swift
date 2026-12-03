@@ -243,6 +243,33 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         XCTAssertTrue((editorPath.value as? String ?? "").contains("Antigravity"))
     }
 
+    func testSettingsAdbMenuAndNotifications() throws {
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows["Settings"]
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
+
+        settingsWindow.buttons["settings.tab.general"].click()
+        let adbMenuToggle = settingsWindow.checkBoxes["settings.adbMenuToggle"]
+        let adbNotifyToggle = settingsWindow.checkBoxes["settings.adbNotifyToggle"]
+        XCTAssertTrue(adbMenuToggle.waitForExistence(timeout: 4))
+        XCTAssertTrue(adbNotifyToggle.waitForExistence(timeout: 4))
+        XCTAssertEqual(adbMenuToggle.value as? Int, 1)
+        XCTAssertEqual(adbNotifyToggle.value as? Int, 1)
+        XCTAssertTrue(adbNotifyToggle.isEnabled)
+
+        adbMenuToggle.click()
+        XCTAssertEqual(adbMenuToggle.value as? Int, 0)
+        XCTAssertFalse(adbNotifyToggle.isEnabled)
+
+        adbMenuToggle.click()
+        XCTAssertEqual(adbMenuToggle.value as? Int, 1)
+        XCTAssertTrue(adbNotifyToggle.isEnabled)
+    }
+
     func testColdLaunchAndWorkspaceJourneys() throws {
         try seedProjects([
             (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),

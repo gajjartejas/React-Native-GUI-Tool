@@ -37,6 +37,8 @@ final class SettingsController: ObservableObject {
     @Published private(set) var loginState: LoginItemState = .disabled
     @Published private(set) var loginMessage: String = "Reading login-item status…"
     @Published private(set) var isLoginBusy: Bool = false
+    @Published var showAdbStatusMenu: Bool = true
+    @Published var notifyAdbDeviceChanges: Bool = true
     @Published var statusMessage: String?
 
     var loginService: LoginItemManaging
@@ -66,6 +68,18 @@ final class SettingsController: ObservableObject {
         selectedCodeEditorPath = settings.defaultCodeEditor?.path ?? ""
         selectedXcodePath = settings.defaultXcodePath?.path ?? ""
         selectedAndroidStudioPath = settings.defaultAndroidStudio?.path ?? ""
+        showAdbStatusMenu = settings.showAdbStatusMenu
+        notifyAdbDeviceChanges = settings.notifyAdbDeviceChanges
+    }
+
+    func setShowAdbStatusMenu(_ enabled: Bool) {
+        showAdbStatusMenu = enabled
+        settingsManager.setShowAdbStatusMenu(enabled)
+    }
+
+    func setNotifyAdbDeviceChanges(_ enabled: Bool) {
+        notifyAdbDeviceChanges = enabled
+        settingsManager.setNotifyAdbDeviceChanges(enabled)
     }
 
     func setInstalledTools(

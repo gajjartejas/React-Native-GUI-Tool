@@ -138,6 +138,44 @@ private struct GeneralSettingsView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.m)
                         .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
                 )
+
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Text("Menu Bar & ADB")
+                        .font(DesignTokens.Typography.sectionTitle)
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    Text("Show connected Android devices in the status bar with automatic USB & Wi-Fi detection.")
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                    Toggle(
+                        "Show ADB menu in menu bar",
+                        isOn: Binding(
+                            get: { controller.showAdbStatusMenu },
+                            set: { controller.setShowAdbStatusMenu($0) }
+                        )
+                    )
+                    .accessibilityIdentifier("settings.adbMenuToggle")
+
+                    Toggle(
+                        "Notify when Android devices connect or disconnect",
+                        isOn: Binding(
+                            get: { controller.notifyAdbDeviceChanges },
+                            set: { controller.setNotifyAdbDeviceChanges($0) }
+                        )
+                    )
+                    .disabled(!controller.showAdbStatusMenu)
+                    .accessibilityIdentifier("settings.adbNotifyToggle")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(DesignTokens.Spacing.m)
+                .background(DesignTokens.Colors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.m))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.m)
+                        .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
+                )
             }
             .padding(DesignTokens.Spacing.l)
         }
