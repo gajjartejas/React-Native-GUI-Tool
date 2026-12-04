@@ -87,6 +87,9 @@ final class ToolSessionController: ObservableObject {
     private var runner: ToolRunning?
     private var token = UUID()
     private var logData = Data()
+    private var consoleFlushWorkItem: DispatchWorkItem?
+    private static let maxStoredBytes = 1_000_000
+    private static let maxRenderedBytes = 200_000
 
     init(
         title: String,
@@ -241,14 +244,37 @@ final class ToolSessionController: ObservableObject {
     private func appendStreamingData(_ data: Data, token id: UUID) {
         guard self.token == id else { return }
         logData.append(data)
-        if logData.count > 1_000_000 {
-            logData.removeFirst(logData.count - 1_000_000)
+        if logData.count > Self.maxStoredBytes {
+            logData.removeFirst(logData.count - Self.maxStoredBytes)
         }
-        consoleText = String(decoding: logData, as: UTF8.self)
+        guard consoleFlushWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.token == id else { return }
+            self.consoleFlushWorkItem = nil
+            self.consoleText = self.renderedConsoleText()
+        }
+        consoleFlushWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private func flushConsole(token id: UUID) {
+        consoleFlushWorkItem?.cancel()
+        consoleFlushWorkItem = nil
+        guard self.token == id else { return }
+        consoleText = renderedConsoleText()
+    }
+
+    private func renderedConsoleText() -> String {
+        if logData.count <= Self.maxRenderedBytes {
+            return String(decoding: logData, as: UTF8.self)
+        }
+        return "… (truncated earlier output; Copy includes up to 1 MB)\n"
+            + String(decoding: logData.suffix(Self.maxRenderedBytes), as: UTF8.self)
     }
 
     private func finishRun(_ result: ToolRunResult, operation: String, plan: ToolPlan, token id: UUID) {
         guard self.token == id else { return }
+        flushConsole(token: id)
         runner = nil
         isRunning = false
         canRun = selectedOperationID != nil
@@ -292,21 +318,25 @@ final class ToolSessionController: ObservableObject {
 
     func appendConsole(_ text: String) {
         logData.append(Data(text.utf8))
-        if logData.count > 1_000_000 {
-            logData.removeFirst(logData.count - 1_000_000)
+        if logData.count > Self.maxStoredBytes {
+            logData.removeFirst(logData.count - Self.maxStoredBytes)
         }
-        consoleText = String(decoding: logData, as: UTF8.self)
+        consoleFlushWorkItem?.cancel()
+        consoleFlushWorkItem = nil
+        consoleText = renderedConsoleText()
     }
 
     func clearConsole() {
+        consoleFlushWorkItem?.cancel()
+        consoleFlushWorkItem = nil
         logData = Data()
         consoleText = ""
     }
 
     func copyConsoleOutput() {
-        guard !consoleText.isEmpty else { return }
+        guard !logData.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(consoleText, forType: .string)
+        NSPasteboard.general.setString(String(decoding: logData, as: UTF8.self), forType: .string)
     }
 
     func setStatus(_ message: String) {

@@ -15,6 +15,7 @@ class ProjectListStatusBarMenuController: NSObject {
     var projectInfos: [ProjectInfo]!
     var onShowMainWindow: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    private var searchDebounceWorkItem: DispatchWorkItem?
 
     override private init() {
         super.init()
@@ -40,7 +41,18 @@ class ProjectListStatusBarMenuController: NSObject {
         search.view = searchView
         search.tag = -20
         statusBarMenu.addItem(search)
-        searchView.onSearch = { query in ProjectInfoManager.shared.searchBy(query, type: .menu) }
+        searchView.onSearch = { [weak self] query in
+            self?.searchDebounceWorkItem?.cancel()
+            if query.isEmpty {
+                ProjectInfoManager.shared.searchBy(query, type: .menu)
+                return
+            }
+            let work = DispatchWorkItem {
+                ProjectInfoManager.shared.searchBy(query, type: .menu)
+            }
+            self?.searchDebounceWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+        }
         let openMenuItem = NSMenuItem(title: "Show Main Window", action: #selector(showUIAction(_:)), keyEquivalent: "")
         openMenuItem.tag = -1
         statusBarMenu.addItem(openMenuItem)

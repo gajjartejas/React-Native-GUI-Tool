@@ -43,6 +43,7 @@ final class SettingsController: ObservableObject {
     @Published var notifyAdbDeviceChanges: Bool = true
     @Published var driveUpload: DriveUploadSettings = DriveUploadSettings()
     @Published var driveApiToken: String = ""
+    @Published private(set) var isLoadingLocations: Bool = false
     @Published var statusMessage: String?
 
     var loginService: LoginItemManaging
@@ -51,6 +52,7 @@ final class SettingsController: ObservableObject {
     private let settingsManager: MainSettingsManager
     private let driveTokenStore: DriveTokenStoring
     private var loginRequest = UUID()
+    private var locationsRequest = UUID()
 
     init(
         settingsManager: MainSettingsManager = .shared,
@@ -68,10 +70,6 @@ final class SettingsController: ObservableObject {
 
     func reloadLocations() {
         let settings = settingsManager.mainSettings
-        codeEditors = settings.getCodeEditorsaths()
-        xcodeVersions = settings.getXcodesPaths()
-        androidStudios = settings.getAndroidStudioPaths()
-
         selectedCodeEditorPath = settings.defaultCodeEditor?.path ?? ""
         selectedXcodePath = settings.defaultXcodePath?.path ?? ""
         selectedAndroidStudioPath = settings.defaultAndroidStudio?.path ?? ""
@@ -79,6 +77,23 @@ final class SettingsController: ObservableObject {
         notifyAdbDeviceChanges = settings.notifyAdbDeviceChanges
         driveUpload = settings.driveUpload
         driveApiToken = driveTokenStore.loadToken() ?? ""
+
+        let token = UUID()
+        locationsRequest = token
+        isLoadingLocations = true
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let editors = settings.getCodeEditorsaths()
+            let xcodes = settings.getXcodesPaths()
+            let studios = settings.getAndroidStudioPaths()
+            DispatchQueue.main.async {
+                guard let self = self, self.locationsRequest == token else { return }
+                self.codeEditors = editors
+                self.xcodeVersions = xcodes
+                self.androidStudios = studios
+                self.isLoadingLocations = false
+            }
+        }
     }
 
     func setShowAdbStatusMenu(_ enabled: Bool) {
@@ -121,6 +136,8 @@ final class SettingsController: ObservableObject {
         xcodeVersions: [PathVersion]? = nil,
         androidStudios: [PathVersion]? = nil
     ) {
+        locationsRequest = UUID()
+        isLoadingLocations = false
         if let codeEditors = codeEditors { self.codeEditors = codeEditors }
         if let xcodeVersions = xcodeVersions { self.xcodeVersions = xcodeVersions }
         if let androidStudios = androidStudios { self.androidStudios = androidStudios }

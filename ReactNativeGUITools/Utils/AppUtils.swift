@@ -8,17 +8,19 @@
 import AppKit
 
 func openTerminal(at path: String) {
-    let terminalPath = "/usr/bin/open"
-    let arguments = ["-a", "Terminal", path]
+    DispatchQueue.global(qos: .userInitiated).async {
+        let terminalPath = "/usr/bin/open"
+        let arguments = ["-a", "Terminal", path]
 
-    let task = Process()
-    task.executableURL = URL(fileURLWithPath: terminalPath)
-    task.arguments = arguments
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: terminalPath)
+        task.arguments = arguments
 
-    do {
-        try task.run()
-    } catch {
-        print("Error opening Terminal: \(error.localizedDescription)")
+        do {
+            try task.run()
+        } catch {
+            print("Error opening Terminal: \(error.localizedDescription)")
+        }
     }
 }
 
@@ -84,29 +86,34 @@ func appleScriptStringContents(_ value: String) -> String {
 }
 
 func openInTerminal(atPath path: String, terminalScript: String) {
-    if let AppleScript = NSAppleScript(source: terminalAppleScriptSource(command: terminalScript)) {
-        var error: NSDictionary?
-        AppleScript.executeAndReturnError(&error)
-        if error != nil {
-            print("Error: \(String(describing: error))")
+    let source = terminalAppleScriptSource(command: terminalScript)
+    DispatchQueue.global(qos: .userInitiated).async {
+        if let appleScript = NSAppleScript(source: source) {
+            var error: NSDictionary?
+            appleScript.executeAndReturnError(&error)
+            if error != nil {
+                print("Error: \(String(describing: error))")
+            }
         }
     }
 }
 
 func moveFolderToTrash(atPath folderPath: String) {
-    let fileManager = FileManager.default
+    DispatchQueue.global(qos: .utility).async {
+        let fileManager = FileManager.default
 
-    do {
-        // Check if the folder exists
-        if fileManager.fileExists(atPath: folderPath) {
-            // Move the folder to the Trash
-            try fileManager.trashItem(at: URL(fileURLWithPath: folderPath), resultingItemURL: nil)
-            print("Folder moved to Trash successfully.")
-        } else {
-            print("Folder doesn't exist at the specified path.")
+        do {
+            // Check if the folder exists
+            if fileManager.fileExists(atPath: folderPath) {
+                // Move the folder to the Trash
+                try fileManager.trashItem(at: URL(fileURLWithPath: folderPath), resultingItemURL: nil)
+                print("Folder moved to Trash successfully.")
+            } else {
+                print("Folder doesn't exist at the specified path.")
+            }
+        } catch {
+            print("Error: \(error)")
         }
-    } catch {
-        print("Error: \(error)")
     }
 }
 

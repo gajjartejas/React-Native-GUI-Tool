@@ -218,6 +218,10 @@ private struct LocationsSettingsView: View {
                             .foregroundStyle(DesignTokens.Colors.textSecondary)
                     }
                     Spacer()
+                    if controller.isLoadingLocations {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
                     Button {
                         controller.reloadLocations()
                     } label: {
@@ -225,6 +229,7 @@ private struct LocationsSettingsView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .disabled(controller.isLoadingLocations)
                 }
 
                 ToolLocationRow(
