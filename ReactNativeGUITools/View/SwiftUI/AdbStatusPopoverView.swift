@@ -277,7 +277,7 @@ struct AdbStatusPopoverView: View {
     }
 
     private var scrcpyPresetBar: some View {
-        HStack(spacing: DesignTokens.Spacing.s) {
+        HStack(spacing: DesignTokens.Spacing.xs + 2) {
             Image(systemName: "display")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(DesignTokens.Colors.accent)
@@ -301,10 +301,10 @@ struct AdbStatusPopoverView: View {
             .fixedSize(horizontal: true, vertical: false)
             .accessibilityIdentifier("adbPopover.scrcpyPresetPicker")
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Text(controller.selectedScrcpyPreset.summary)
-                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                .font(.system(size: 10, weight: .regular, design: .monospaced))
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .lineLimit(1)
                 .truncationMode(.tail)
