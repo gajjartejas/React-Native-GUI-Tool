@@ -25,10 +25,11 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 
             if let message = controller.statusMessage {
+                let isSuccess = message.lowercased().hasPrefix("saved")
                 Divider()
                 HStack(spacing: DesignTokens.Spacing.s) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(DesignTokens.Colors.warning)
+                    Image(systemName: isSuccess ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(isSuccess ? DesignTokens.Colors.success : DesignTokens.Colors.warning)
                     Text(message)
                         .font(DesignTokens.Typography.caption)
                         .foregroundStyle(DesignTokens.Colors.textPrimary)

@@ -32,12 +32,12 @@ final class InstallApkController: ObservableObject {
 
     init(
         runnerFactory: @escaping () -> ToolRunning = { StreamingToolRunner() },
-        chooseFile: @escaping () -> URL? = InstallApkController.defaultChooseApk,
-        chooseDirectory: @escaping (String) -> URL? = InstallApkController.defaultChooseDirectory
+        chooseFile: (@MainActor () -> URL?)? = nil,
+        chooseDirectory: (@MainActor (String) -> URL?)? = nil
     ) {
         self.runnerFactory = runnerFactory
-        self.chooseFile = chooseFile
-        self.chooseDirectory = chooseDirectory
+        self.chooseFile = chooseFile ?? { Self.defaultChooseApk() }
+        self.chooseDirectory = chooseDirectory ?? { Self.defaultChooseDirectory(prompt: $0) }
     }
 
     var onlineDevices: [AdbDevice] {

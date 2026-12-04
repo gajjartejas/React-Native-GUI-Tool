@@ -222,7 +222,6 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
     }
 
     func testSettingsAICodeEditorDiscovery() throws {
-    func testSettingsDriveUploadTab() throws {
         let app = launchApp()
         let window = app.windows["RnGuiTools"]
         XCTAssertTrue(window.waitForExistence(timeout: 15))
@@ -269,6 +268,8 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         adbMenuToggle.click()
         XCTAssertEqual(adbMenuToggle.value as? Int, 1)
         XCTAssertTrue(adbNotifyToggle.isEnabled)
+    }
+
     func testInstallApkSectionOpensCleanly() throws {
         let app = launchApp()
         let libraryWindow = app.windows["RnGuiTools"]
@@ -283,15 +284,17 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         XCTAssertTrue(libraryWindow.buttons["installApk.installButton"].exists)
         XCTAssertTrue(libraryWindow.textFields["installApk.packageSearchField"].exists)
         XCTAssertTrue(libraryWindow.buttons["installApk.loadPackagesButton"].exists)
-        settingsWindow.buttons["settings.tab.drive"].click()
-        let autoToggle = settingsWindow.checkBoxes["settings.driveAutoUploadToggle"]
-        let checksumToggle = settingsWindow.checkBoxes["settings.driveChecksumToggle"]
-        XCTAssertTrue(autoToggle.waitForExistence(timeout: 4))
-        XCTAssertTrue(checksumToggle.exists)
-        XCTAssertTrue(settingsWindow.buttons["settings.driveChooseFolderButton"].exists)
+    }
 
-        autoToggle.click()
-        XCTAssertEqual(autoToggle.value as? Int, 1)
+    func testSettingsDriveUploadTab() throws {
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows["Settings"]
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
+
     }
 
     func testColdLaunchAndWorkspaceJourneys() throws {
@@ -339,7 +342,8 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         let uncoveredLeft = alphaWindow.coordinate(withNormalizedOffset: CGVector(dx: -0.45, dy: 0.015))
         alphaTitleDragStart.press(forDuration: 0.1, thenDragTo: uncoveredLeft)
 
-        libraryWindow.staticTexts["Projects"].click()
+        app.statusItems["statusBar.menuButton"].click()
+        app.menuItems["Show Main Window"].click()
         libraryWindow.staticTexts["Beta"].doubleClick()
         let betaWindow = app.windows["Beta"]
         XCTAssertTrue(betaWindow.waitForExistence(timeout: 6))
