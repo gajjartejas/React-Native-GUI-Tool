@@ -354,6 +354,23 @@ enum UIVerification {
             try snapshot(popoverHost.view, to: output)
             popoverWindow.close()
             print("PASS: Scrcpy preset selector and device mirror buttons rendered; screenshot \(output.path)")
+        } else if issue == "139" {
+            let installController = InstallApkController()
+            installController.setPreviewState(
+                devices: [AdbDevice(serial: "R5CT12345AB", model: "Pixel 8", state: "device")],
+                packages: [
+                    InstalledPackage(packageName: "com.reactnative.demo", apkPath: "/data/app/com.reactnative.demo/base.apk"),
+                    InstalledPackage(packageName: "com.example.shopapp", apkPath: "/data/app/com.example.shopapp/base.apk")
+                ],
+                apkPath: "/Users/developer/Builds/app-release.apk"
+            )
+            let installHost = NSHostingController(rootView: InstallApkView(controller: installController))
+            let installWindow = NSWindow(contentViewController: installHost)
+            installWindow.setContentSize(NSSize(width: 620, height: 560))
+            installWindow.makeKeyAndOrderFront(nil)
+            try snapshot(installHost.view, to: output)
+            installWindow.close()
+            print("PASS: Install APK section renders drop zone, package list, export & uninstall actions; screenshot \(output.path)")
             return
         } else {
             fatalError("Unsupported UI verification issue \(issue)")

@@ -8,7 +8,7 @@ import Foundation
 import SwiftUI
 
 enum MainTool: String, CaseIterable, Identifiable {
-    case adb, scrcpy, bundletool, keytool, systemInfo, apktool, fcmNotification, iapReceipt
+    case adb, scrcpy, bundletool, keytool, systemInfo, apktool, installApk, fcmNotification, iapReceipt
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum MainTool: String, CaseIterable, Identifiable {
         case .keytool: return "Keytool"
         case .systemInfo: return "System Info"
         case .apktool: return "APK Tool"
+        case .installApk: return "Install APK"
         case .fcmNotification: return "FCM Notification"
         case .iapReceipt: return "IAP Receipt Inspector"
         }
@@ -33,6 +34,7 @@ enum MainTool: String, CaseIterable, Identifiable {
         case .keytool: return "key"
         case .systemInfo: return "desktopcomputer"
         case .apktool: return "doc.zipper"
+        case .installApk: return "arrow.down.app"
         case .fcmNotification: return "bell.badge"
         case .iapReceipt: return "doc.text.magnifyingglass"
         }
@@ -45,7 +47,7 @@ enum MainTool: String, CaseIterable, Identifiable {
         case .bundletool: return .bundletool
         case .keytool: return .keytool
         case .apktool: return .apktool
-        case .systemInfo, .fcmNotification, .iapReceipt: return nil
+        case .installApk, .systemInfo, .fcmNotification, .iapReceipt: return nil
         }
     }
 }
@@ -55,6 +57,7 @@ final class MainToolsController: ObservableObject {
     @Published private(set) var selectedTool: MainTool?
 
     let diagnostics = SystemDiagnosticsController()
+    let installApk = InstallApkController()
     let fcmNotification = FcmNotificationController()
     let iapReceipt = IapReceiptController()
     private var sessions: [MainTool: ToolSessionController] = [:]

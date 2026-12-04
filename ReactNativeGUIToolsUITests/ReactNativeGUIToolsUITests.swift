@@ -268,6 +268,20 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         adbMenuToggle.click()
         XCTAssertEqual(adbMenuToggle.value as? Int, 1)
         XCTAssertTrue(adbNotifyToggle.isEnabled)
+    func testInstallApkSectionOpensCleanly() throws {
+        let app = launchApp()
+        let libraryWindow = app.windows["RnGuiTools"]
+        XCTAssertTrue(libraryWindow.waitForExistence(timeout: 15))
+
+        let toolsMenu = libraryWindow.menuButtons["Tools"]
+        XCTAssertTrue(toolsMenu.waitForExistence(timeout: 4))
+        toolsMenu.click()
+        libraryWindow.menuItems["Install APK"].click()
+
+        XCTAssertTrue(libraryWindow.buttons["installApk.chooseFileButton"].waitForExistence(timeout: 4))
+        XCTAssertTrue(libraryWindow.buttons["installApk.installButton"].exists)
+        XCTAssertTrue(libraryWindow.textFields["installApk.packageSearchField"].exists)
+        XCTAssertTrue(libraryWindow.buttons["installApk.loadPackagesButton"].exists)
     }
 
     func testColdLaunchAndWorkspaceJourneys() throws {
