@@ -221,6 +221,28 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
     }
 
+    func testSettingsAICodeEditorDiscovery() throws {
+        let app = launchApp()
+        let window = app.windows["RnGuiTools"]
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+
+        app.typeKey(",", modifierFlags: .command)
+        let settingsWindow = app.windows["Settings"]
+        XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
+
+        let editorPicker = settingsWindow.popUpButtons["settings.codeEditorPicker"]
+        XCTAssertTrue(editorPicker.waitForExistence(timeout: 4))
+        editorPicker.click()
+
+        let antigravityItem = settingsWindow.menuItems.matching(NSPredicate(format: "title CONTAINS[c] %@", "Antigravity")).firstMatch
+        XCTAssertTrue(antigravityItem.waitForExistence(timeout: 3))
+        antigravityItem.click()
+
+        let editorPath = settingsWindow.staticTexts["settings.codeEditorPath"]
+        XCTAssertTrue(editorPath.waitForExistence(timeout: 3))
+        XCTAssertTrue((editorPath.value as? String ?? "").contains("Antigravity"))
+    }
+
     func testColdLaunchAndWorkspaceJourneys() throws {
         try seedProjects([
             (id: "beta-id", name: "Beta", path: betaDir.path, version: "0.74.0"),
@@ -380,10 +402,23 @@ final class ReactNativeGUIToolsUITests: XCTestCase {
 
         libraryWindow.buttons["mainTools.projectsButton"].click()
 
-        // Journey 5: Open Settings via shortcut, switch to General, toggle Launch at Login, relaunch.
+        // Journey 5: Open Settings via shortcut, check AI/code editor discovery, switch to General, toggle Launch at Login, relaunch.
         app.typeKey(",", modifierFlags: .command)
         let settingsWindow = app.windows["Settings"]
         XCTAssertTrue(settingsWindow.waitForExistence(timeout: 5))
+        let editorPicker = settingsWindow.popUpButtons["settings.codeEditorPicker"]
+        if editorPicker.waitForExistence(timeout: 3) {
+            editorPicker.click()
+            let antigravityMenuItem = settingsWindow.menuItems.matching(NSPredicate(format: "title CONTAINS[c] %@", "Antigravity")).firstMatch
+            if antigravityMenuItem.exists {
+                antigravityMenuItem.click()
+                let editorPath = settingsWindow.staticTexts["settings.codeEditorPath"]
+                XCTAssertTrue(editorPath.waitForExistence(timeout: 3))
+                XCTAssertTrue((editorPath.value as? String ?? "").contains("Antigravity"))
+            } else {
+                app.typeKey(.escape, modifierFlags: [])
+            }
+        }
         settingsWindow.buttons["settings.tab.general"].click()
         let loginToggle = settingsWindow.checkBoxes["settings.loginToggle"]
         XCTAssertTrue(loginToggle.waitForExistence(timeout: 4))

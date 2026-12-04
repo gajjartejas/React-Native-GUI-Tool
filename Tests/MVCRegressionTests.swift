@@ -323,8 +323,75 @@ private struct MVCRegressionTests {
         print("PASS: APK command plans, existing file and symlink rejection, and APK drop handling")
         try verifyFcmNotificationContract()
         try verifyIapReceiptInspector()
+        try verifyCodeEditorDiscoveryAndPersistence(in: directory)
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
+    }
+
+    private static func verifyCodeEditorDiscoveryAndPersistence(in root: URL) throws {
+        let appsDir = root.appendingPathComponent("Applications")
+        let userAppsDir = root.appendingPathComponent("UserApplications")
+        try FileManager.default.createDirectory(at: appsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: userAppsDir, withIntermediateDirectories: true)
+
+        func makeAppBundle(in dir: URL, name: String, bundleID: String, version: String) throws -> String {
+            let contents = dir.appendingPathComponent("\(name).app/Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            let plist: [String: Any] = [
+                "CFBundleIdentifier": bundleID,
+                "CFBundleName": name,
+                "CFBundleShortVersionString": version,
+            ]
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: contents.appendingPathComponent("Info.plist"))
+            return dir.appendingPathComponent("\(name).app").path
+        }
+
+        let expectedBundles: [(dir: URL, name: String, bundleID: String, version: String)] = [
+            (appsDir, "Antigravity", "com.google.antigravity", "2.37.0"),
+            (appsDir, "Antigravity IDE", "com.google.antigravity-ide", "2.9.0"),
+            (appsDir, "Codex", "com.openai.codex", "1.0.0"),
+            (userAppsDir, "Cursor", "com.todesktop.230313mzl4w4u92", "0.45.0"),
+            (appsDir, "Claude", "com.anthropic.claudefordesktop", "0.9.0"),
+            (userAppsDir, "Claude Code", "com.anthropic.claude-code", "1.2.0"),
+            (appsDir, "Windsurf", "com.exafunction.windsurf", "1.4.0"),
+            (appsDir, "Trae", "com.trae.app", "1.1.0"),
+            (appsDir, "Kiro", "dev.kiro.app", "0.3.0"),
+            (appsDir, "Void", "com.voideditor.void", "1.99.0"),
+            (appsDir, "PearAI", "com.trypear.app", "1.5.0"),
+            (appsDir, "Visual Studio Code - Insiders", "com.microsoft.VSCodeInsiders", "1.98.0"),
+        ]
+        var expectedPaths: [String] = []
+        for entry in expectedBundles {
+            expectedPaths.append(try makeAppBundle(in: entry.dir, name: entry.name, bundleID: entry.bundleID, version: entry.version))
+        }
+        _ = try makeAppBundle(in: appsDir, name: "UnrelatedApp", bundleID: "com.example.unrelated", version: "1.0.0")
+
+        let settings = MainSettings()
+        let discovered = settings.getCodeEditorsaths(in: [appsDir.path, userAppsDir.path])
+        try expect(discovered.count == expectedBundles.count, "Expected \(expectedBundles.count) editors, got \(discovered.count)")
+        for path in expectedPaths {
+            try expect(discovered.contains(where: { $0.path == path }), "Missing discovered editor at \(path)")
+        }
+        try expect(!discovered.contains(where: { $0.bundleId == .custom }), "Discovered unexpected app bundle")
+
+        // Unknown bundle ID in persisted plist must decode safely to .custom
+        let unknownJSON = Data(#"{"path":"/Applications/FutureAI.app","version":"1.0","bundleId":"com.future.ai"}"#.utf8)
+        let decodedFallback = try JSONDecoder().decode(PathVersion.self, from: unknownJSON)
+        try expect(decodedFallback.bundleId == .custom && decodedFallback.nameAndVersion == "FutureAI (1.0)",
+                   "Unknown AppBundleIdentifier did not decode safely to .custom")
+
+        // Verify SettingsController selection + persistence with an AI editor
+        try MainActor.assumeIsolated {
+            let controller = SettingsController()
+            controller.setInstalledTools(codeEditors: discovered)
+            let antigravityIDE = discovered.first { $0.bundleId == .antigravityIDE }!
+            controller.selectCodeEditor(path: antigravityIDE.path)
+            try expect(controller.selectedCodeEditorPath == antigravityIDE.path &&
+                       MainSettings.readFromStorage()?.defaultCodeEditor?.bundleId == .antigravityIDE,
+                       "SettingsController failed to persist Antigravity IDE selection")
+        }
+        print("PASS: AI and code editor discovery, fallback decoding, and settings persistence")
     }
 
     private static func verifyFcmNotificationContract() throws {
