@@ -63,20 +63,71 @@ enum ToolKind: CaseIterable {
 
         case .build:
             var schemes: [String] = []
+            var activeProject: ProjectInfo?
+            var lastBuildWasBundle = false
+            let driveService = DriveUploadService()
             return ToolSessionController(
                 title: "Generate Build",
                 subtitle: "Build Android APKs/AABs with Gradle or iOS archives with xcodebuild.",
                 scope: .project(
-                    operations: { try BuildToolPolicy.operations(project: $0, extraSchemes: schemes) },
-                    plan: BuildToolPolicy.plan
+                    operations: { project in
+                        activeProject = project
+                        return try BuildToolPolicy.operations(
+                            project: project,
+                            extraSchemes: schemes,
+                            autoUploadDefault: MainSettingsManager.shared.mainSettings.driveUpload.autoUploadAfterBuild
+                        )
+                    },
+                    plan: { operation, values, project in
+                        activeProject = project
+                        lastBuildWasBundle = operation == "android-bundle" || values["format"] == "AAB"
+                        return try BuildToolPolicy.plan(operation: operation, values: values, project: project)
+                    }
                 ),
                 onProjectChanged: {
                     schemes = []
+                    activeProject = nil
+                    lastBuildWasBundle = false
                 },
                 onDidComplete: { operation, result, session in
                     if operation == "ios-schemes" && result.exitCode == 0 && !result.cancelled {
                         schemes = BuildToolPolicy.schemeNames(result.output)
                         session.reloadOperations()
+                    } else if operation.hasPrefix("android-") && result.exitCode == 0 && !result.cancelled,
+                              let project = activeProject,
+                              session.value(for: "uploadToDrive") == "true" {
+                        let settings = MainSettingsManager.shared.mainSettings.driveUpload
+                        let outputRoot = URL(fileURLWithPath: project.path)
+                            .appendingPathComponent("android/app/build/outputs")
+                            .appendingPathComponent(lastBuildWasBundle ? "bundle" : "apk")
+                        guard let artifactURL = DriveUploadPolicy.detectLatestArtifact(in: outputRoot, isBundle: lastBuildWasBundle) else {
+                            session.appendConsole("\n[Drive Upload] No generated APK/AAB found under \(outputRoot.path).\n")
+                            session.setStatus("Build succeeded; no APK/AAB found to upload.")
+                            return
+                        }
+                        do {
+                            let appName = project.name ?? URL(fileURLWithPath: project.path).lastPathComponent
+                            let metadata = try DriveUploadPolicy.prepareArtifact(
+                                fileURL: artifactURL,
+                                projectPath: project.path,
+                                appName: appName
+                            )
+                            session.appendConsole("\n[Drive Upload] Uploading \(metadata.uploadFilename) (SHA-256: \(metadata.sha256))…\n")
+                            session.setStatus("Uploading \(metadata.uploadFilename) to Drive…")
+                            driveService.upload(artifact: metadata, settings: settings) { uploadResult in
+                                switch uploadResult {
+                                case .success(let receipt):
+                                    session.appendConsole("[Drive Upload] Uploaded to \(receipt.destinationDescription)\n")
+                                    session.setStatus("Uploaded \(receipt.artifactFilename) (SHA-256: \(metadata.shortChecksum))")
+                                case .failure(let error):
+                                    session.appendConsole("[Drive Upload] Error: \(error.localizedDescription)\n")
+                                    session.setStatus("Drive upload failed: \(error.localizedDescription)")
+                                }
+                            }
+                        } catch {
+                            session.appendConsole("\n[Drive Upload] Error: \(error.localizedDescription)\n")
+                            session.setStatus("Drive upload failed: \(error.localizedDescription)")
+                        }
                     }
                 }
             )

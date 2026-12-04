@@ -1,7 +1,7 @@
 import Foundation
 
 enum BuildToolPolicy {
-    static func operations(project: ProjectInfo, extraSchemes: [String] = []) throws -> [ToolOperation] {
+    static func operations(project: ProjectInfo, extraSchemes: [String] = [], autoUploadDefault: Bool = false) throws -> [ToolOperation] {
         let root = URL(fileURLWithPath: project.path)
         let ios = root.appendingPathComponent("ios")
         let files = (try? FileManager.default.contentsOfDirectory(at: ios, includingPropertiesForKeys: nil)) ?? []
@@ -17,15 +17,16 @@ enum BuildToolPolicy {
             }
         }
         let reveal = ToolField(id: "reveal", label: "Open output folder after success", kind: .toggle)
+        let uploadToDrive = ToolField(id: "uploadToDrive", label: "Upload to Drive after build", kind: .toggle, initial: autoUploadDefault ? "true" : "false")
         let flavor = ToolField(id: "flavor", label: "Flavor (optional)")
         let container = ToolField(id: "container", label: "Xcode workspace / project", kind: .choice(containers.map(\.path)))
         let scheme = ToolField(id: "scheme", label: "Scheme", kind: .choice(schemes.sorted()))
         let configuration = ToolField(id: "configuration", label: "Configuration", kind: .choice(["Debug", "Release"]))
         return [
-            .init(id: "android-debug", title: "Android Debug APK", fields: [flavor, reveal]),
-            .init(id: "android-release", title: "Android Release APK", fields: [flavor, reveal]),
-            .init(id: "android-bundle", title: "Android Release App Bundle", fields: [flavor, reveal]),
-            .init(id: "android-custom", title: "Android custom flavor / build type", fields: [flavor, .init(id: "type", label: "Build type", initial: "Debug"), .init(id: "format", label: "Output format", kind: .choice(["APK", "AAB"])), reveal]),
+            .init(id: "android-debug", title: "Android Debug APK", fields: [flavor, reveal, uploadToDrive]),
+            .init(id: "android-release", title: "Android Release APK", fields: [flavor, reveal, uploadToDrive]),
+            .init(id: "android-bundle", title: "Android Release App Bundle", fields: [flavor, reveal, uploadToDrive]),
+            .init(id: "android-custom", title: "Android custom flavor / build type", fields: [flavor, .init(id: "type", label: "Build type", initial: "Debug"), .init(id: "format", label: "Output format", kind: .choice(["APK", "AAB"])), reveal, uploadToDrive]),
             .init(id: "ios-schemes", title: "List iOS schemes", fields: [container]),
             .init(id: "ios-simulator", title: "iOS simulator build", fields: [container, scheme, configuration, .init(id: "output", label: "Derived data directory", initial: project.path + "/build/iOSDebug"), reveal]),
             .init(id: "ios-archive", title: "iOS Release archive", fields: [container, scheme, .init(id: "output", label: "Archive (.xcarchive)", kind: .saveFile, initial: project.path + "/build/Archive.xcarchive"), reveal]),

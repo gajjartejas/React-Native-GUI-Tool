@@ -74,4 +74,9 @@ class MainSettingsManager {
         }
         _ = MainSettings.writeToStorage(mainSettings)
     }
+
+    func setDriveUpload(_ settings: DriveUploadSettings) {
+        mainSettings.driveUpload = settings
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
 }

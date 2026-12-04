@@ -18,6 +18,8 @@ struct SettingsView: View {
                     GeneralSettingsView(controller: controller)
                 case .locations:
                     LocationsSettingsView(controller: controller)
+                case .drive:
+                    DriveSettingsView(controller: controller)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -256,6 +258,126 @@ private struct LocationsSettingsView: View {
                     pathIdentifier: "settings.androidStudioPath",
                     onSelect: { controller.selectAndroidStudio(path: $0) },
                     onReveal: { controller.revealToolInFinder(path: controller.selectedAndroidStudioPath) }
+                )
+            }
+            .padding(DesignTokens.Spacing.l)
+        }
+    }
+}
+
+private struct DriveSettingsView: View {
+    @ObservedObject var controller: SettingsController
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.xs) {
+                    Text("Auto Upload to Drive")
+                        .font(DesignTokens.Typography.sectionTitle)
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    Text("Automatically upload generated Android APKs and App Bundles with app version and SHA-256 checksum.")
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.m) {
+                    Toggle(
+                        "Auto-upload after Android APK / Bundle build",
+                        isOn: Binding(
+                            get: { controller.driveUpload.autoUploadAfterBuild },
+                            set: {
+                                var next = controller.driveUpload
+                                next.autoUploadAfterBuild = $0
+                                controller.updateDriveUpload(next)
+                            }
+                        )
+                    )
+                    .accessibilityIdentifier("settings.driveAutoUploadToggle")
+
+                    Picker(
+                        "Destination",
+                        selection: Binding(
+                            get: { controller.driveUpload.destinationKind },
+                            set: {
+                                var next = controller.driveUpload
+                                next.destinationKind = $0
+                                controller.updateDriveUpload(next)
+                            }
+                        )
+                    ) {
+                        ForEach(DriveUploadDestinationKind.allCases) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("settings.driveDestinationPicker")
+
+                    if controller.driveUpload.destinationKind == .syncedFolder {
+                        HStack(spacing: DesignTokens.Spacing.s) {
+                            Text(controller.driveUpload.folderPath.isEmpty ? "No Drive folder selected" : controller.driveUpload.folderPath)
+                                .font(DesignTokens.Typography.captionMono)
+                                .foregroundStyle(controller.driveUpload.folderPath.isEmpty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("settings.driveFolderPath")
+
+                            Button("Choose Folder…") {
+                                controller.chooseDriveFolder()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityIdentifier("settings.driveChooseFolderButton")
+                        }
+                    } else {
+                        TextField(
+                            "Google Drive Folder ID",
+                            text: Binding(
+                                get: { controller.driveUpload.driveFolderID },
+                                set: {
+                                    var next = controller.driveUpload
+                                    next.driveFolderID = $0
+                                    controller.updateDriveUpload(next)
+                                }
+                            )
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .font(DesignTokens.Typography.bodyMono)
+                        .accessibilityIdentifier("settings.driveFolderIdField")
+
+                        HStack(spacing: DesignTokens.Spacing.s) {
+                            SecureField("OAuth Access Token (stored in Keychain)", text: $controller.driveApiToken)
+                                .textFieldStyle(.roundedBorder)
+                                .font(DesignTokens.Typography.bodyMono)
+                                .accessibilityIdentifier("settings.driveTokenField")
+
+                            Button("Save Token") {
+                                controller.saveDriveApiToken()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+
+                    Toggle(
+                        "Include .sha256 checksum sidecar file",
+                        isOn: Binding(
+                            get: { controller.driveUpload.includeChecksumFile },
+                            set: {
+                                var next = controller.driveUpload
+                                next.includeChecksumFile = $0
+                                controller.updateDriveUpload(next)
+                            }
+                        )
+                    )
+                    .accessibilityIdentifier("settings.driveChecksumToggle")
+                }
+                .padding(DesignTokens.Spacing.m)
+                .background(DesignTokens.Colors.surface)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.m))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.m)
+                        .stroke(DesignTokens.Colors.border.opacity(0.6), lineWidth: 1)
                 )
             }
             .padding(DesignTokens.Spacing.l)
