@@ -323,6 +323,38 @@ enum UIVerification {
             popoverWindow.close()
             print("PASS: ADB status bar popover renders USB/Wi-Fi/Emulator/Unauthorized devices; screenshot \(output.path)")
             return
+        } else if issue == "138" {
+            final class NoopMonitor: AdbDeviceMonitoring {
+                var onSnapshot: ((AdbMonitorSnapshot) -> Void)?
+                func start() {}
+                func stop() {}
+                func refreshNow() {}
+            }
+            final class NoopPairing: AdbWirelessPairingServing {
+                var onDiscoveredEndpoint: ((String, Int) -> Void)?
+                var onError: ((String) -> Void)?
+                func startBrowsing(serviceName: String) {}
+                func stop() {}
+            }
+            let adbController = AdbStatusBarController(monitor: NoopMonitor(), pairingService: NoopPairing(), installStatusItem: false)
+            adbController.setDevicesForPreview(
+                [
+                    AdbDevice(serial: "R5CT12345AB", model: "Pixel 8", state: "device", transport: .usb),
+                    AdbDevice(serial: "192.168.1.42:5555", model: "Galaxy S24", state: "device", transport: .wifi),
+                    AdbDevice(serial: "emulator-5554", model: "sdk_gphone64_arm64", state: "device", transport: .emulator)
+                ],
+                adbAvailable: true
+            )
+            adbController.selectScrcpyPreset(id: "high-quality")
+            adbController.isCustomPresetEditorVisible = true
+            let popoverHost = NSHostingController(rootView: AdbStatusPopoverView(controller: adbController))
+            let popoverWindow = NSWindow(contentViewController: popoverHost)
+            popoverWindow.setContentSize(NSSize(width: 400, height: 470))
+            popoverWindow.makeKeyAndOrderFront(nil)
+            try snapshot(popoverHost.view, to: output)
+            popoverWindow.close()
+            print("PASS: Scrcpy preset selector and device mirror buttons rendered; screenshot \(output.path)")
+            return
         } else {
             fatalError("Unsupported UI verification issue \(issue)")
         }

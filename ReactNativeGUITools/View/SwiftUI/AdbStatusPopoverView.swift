@@ -26,6 +26,16 @@ struct AdbStatusPopoverView: View {
                 Divider()
             }
 
+            if !controller.devices.isEmpty || controller.isCustomPresetEditorVisible {
+                scrcpyPresetBar
+                Divider()
+            }
+
+            if controller.isCustomPresetEditorVisible {
+                customPresetEditor
+                Divider()
+            }
+
             deviceListContent
 
             Divider()
@@ -266,6 +276,162 @@ struct AdbStatusPopoverView: View {
         .background(DesignTokens.Colors.surfaceMuted)
     }
 
+    private var scrcpyPresetBar: some View {
+        HStack(spacing: DesignTokens.Spacing.s) {
+            Image(systemName: "display")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(DesignTokens.Colors.accent)
+            Text("Preset")
+                .font(DesignTokens.Typography.captionMedium)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+
+            Picker(
+                "Scrcpy Preset",
+                selection: Binding(
+                    get: { controller.selectedScrcpyPresetID },
+                    set: { controller.selectScrcpyPreset(id: $0) }
+                )
+            ) {
+                ForEach(controller.scrcpyPresets) { preset in
+                    Text(preset.name).tag(preset.id)
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize(horizontal: true, vertical: false)
+            .accessibilityIdentifier("adbPopover.scrcpyPresetPicker")
+
+            Spacer(minLength: 4)
+
+            Text(controller.selectedScrcpyPreset.summary)
+                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(controller.selectedScrcpyPreset.summary)
+                .accessibilityIdentifier("adbPopover.scrcpyPresetSummary")
+
+            if controller.selectedScrcpyPreset.isCustom {
+                Button {
+                    controller.deleteSelectedCustomPreset()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(DesignTokens.Colors.error)
+                .help("Delete selected custom preset")
+                .accessibilityIdentifier("adbPopover.deletePresetButton")
+            }
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    controller.isCustomPresetEditorVisible.toggle()
+                }
+            } label: {
+                Image(systemName: controller.isCustomPresetEditorVisible ? "minus" : "plus")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .help("Create custom Scrcpy preset")
+            .accessibilityIdentifier("adbPopover.addPresetButton")
+        }
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .padding(.vertical, DesignTokens.Spacing.xs + 2)
+        .background(DesignTokens.Colors.surface)
+    }
+
+    private var customPresetEditor: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.s) {
+            HStack(spacing: DesignTokens.Spacing.s) {
+                TextField("Preset name (e.g. Demo 1080p)", text: $controller.customPresetName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.body)
+                    .accessibilityIdentifier("adbPopover.customPresetName")
+            }
+
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Picker("Resolution", selection: $controller.customPresetMaxSize) {
+                    ForEach(ScrcpyPreset.resolutionPresets, id: \.maxSize) { item in
+                        Text(item.label).tag(item.maxSize)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .help("Max resolution")
+
+                Picker("Codec", selection: $controller.customPresetCodec) {
+                    ForEach(ScrcpyToolPolicy.supportedCodecs, id: \.self) { codec in
+                        Text(codec.uppercased()).tag(codec)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 74)
+                .help("Video codec")
+
+                Picker("Bitrate", selection: $controller.customPresetBitrate) {
+                    ForEach(ScrcpyPreset.bitratePresets, id: \.self) { rate in
+                        Text(rate).tag(rate)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 66)
+                .help("Video bit rate")
+
+                Picker("FPS", selection: $controller.customPresetMaxFps) {
+                    ForEach(ScrcpyPreset.fpsPresets, id: \.self) { fps in
+                        Text("\(fps)fps").tag(fps)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .frame(width: 72)
+                .help("Max frame rate")
+            }
+
+            HStack(spacing: DesignTokens.Spacing.s) {
+                Toggle("Awake", isOn: $controller.customPresetStayAwake)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("Screen off", isOn: $controller.customPresetTurnScreenOff)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("Touches", isOn: $controller.customPresetShowTouches)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                Toggle("On top", isOn: $controller.customPresetAlwaysOnTop)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+            }
+            .font(DesignTokens.Typography.caption)
+
+            HStack {
+                Spacer()
+                Button("Cancel") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        controller.isCustomPresetEditorVisible = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Save Preset") {
+                    controller.saveCustomScrcpyPreset()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(controller.customPresetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("adbPopover.saveCustomPresetButton")
+            }
+        }
+        .padding(.horizontal, DesignTokens.Spacing.m)
+        .padding(.vertical, DesignTokens.Spacing.s)
+        .background(DesignTokens.Colors.surfaceMuted)
+    }
+
     @ViewBuilder
     private var deviceListContent: some View {
         if controller.devices.isEmpty {
@@ -329,6 +495,8 @@ struct AdbStatusPopoverView: View {
                     ForEach(controller.devices) { device in
                         AdbDeviceRow(
                             device: device,
+                            isMirroring: controller.activeMirroringSerials.contains(device.serial),
+                            onToggleMirror: { controller.toggleMirror(for: device) },
                             onAction: { controller.runQuickAction($0, for: device) },
                             onCopySerial: { controller.copySerial(device.serial) }
                         )
@@ -380,6 +548,8 @@ struct AdbStatusPopoverView: View {
 
 private struct AdbDeviceRow: View {
     let device: AdbDevice
+    let isMirroring: Bool
+    let onToggleMirror: () -> Void
     let onAction: (AdbQuickAction) -> Void
     let onCopySerial: () -> Void
 
@@ -408,6 +578,14 @@ private struct AdbDeviceRow: View {
 
             if device.isOnline {
                 HStack(spacing: 4) {
+                    Button(action: onToggleMirror) {
+                        Image(systemName: isMirroring ? "stop.circle.fill" : "display")
+                            .font(.system(size: 11, weight: .medium))
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(isMirroring ? DesignTokens.Colors.accent : DesignTokens.Colors.textSecondary)
+                    .help(isMirroring ? "Stop Scrcpy mirroring" : "Mirror screen with selected Scrcpy preset")
                     actionButton("arrow.clockwise", help: "Reload app (RR)") { onAction(.reload) }
                     actionButton("slider.horizontal.3", help: "Open React Native dev menu") { onAction(.devMenu) }
                     actionButton("arrow.left.arrow.right", help: "Reverse Metro port 8081") { onAction(.reverseMetro) }

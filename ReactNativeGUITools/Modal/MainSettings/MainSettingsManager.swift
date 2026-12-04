@@ -53,4 +53,25 @@ class MainSettingsManager {
         mainSettings.notifyAdbDeviceChanges = enabled
         _ = MainSettings.writeToStorage(mainSettings)
     }
+
+    func setSelectedScrcpyPresetID(_ id: String) {
+        mainSettings.selectedScrcpyPresetID = id
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
+
+    func addCustomScrcpyPreset(_ preset: ScrcpyPreset) {
+        var updated = mainSettings.customScrcpyPresets.filter { $0.id != preset.id }
+        updated.append(preset)
+        mainSettings.customScrcpyPresets = updated
+        mainSettings.selectedScrcpyPresetID = preset.id
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
+
+    func removeCustomScrcpyPreset(id: String) {
+        mainSettings.customScrcpyPresets.removeAll { $0.id == id }
+        if mainSettings.selectedScrcpyPresetID == id {
+            mainSettings.selectedScrcpyPresetID = ScrcpyPreset.defaultID
+        }
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
 }
