@@ -25,6 +25,19 @@ enum MainTool: String, CaseIterable, Identifiable {
         }
     }
 
+    var symbolName: String {
+        switch self {
+        case .adb: return "cable.connector"
+        case .scrcpy: return "display"
+        case .bundletool: return "shippingbox"
+        case .keytool: return "key"
+        case .systemInfo: return "desktopcomputer"
+        case .apktool: return "doc.zipper"
+        case .fcmNotification: return "bell.badge"
+        case .iapReceipt: return "doc.text.magnifyingglass"
+        }
+    }
+
     var kind: ToolKind? {
         switch self {
         case .adb: return .adb

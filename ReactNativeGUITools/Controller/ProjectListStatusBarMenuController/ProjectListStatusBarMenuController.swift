@@ -29,8 +29,12 @@ class ProjectListStatusBarMenuController: NSObject {
     private func createProjectListMenuController() {
         let statusBar = NSStatusBar.system
         statusBarItem = statusBar.statusItem(withLength: NSStatusItem.squareLength)
-        statusBarItem.button?.image = .init(named: "status-bar-icon")?.tint(color: .red)
-        statusBarItem.button?.image?.isTemplate = true
+        let statusBarImage = NSImage(named: "status-bar-icon")
+        statusBarImage?.isTemplate = true
+        statusBarItem.button?.image = statusBarImage
+        statusBarItem.button?.toolTip = "RnGuiTools"
+        statusBarItem.button?.setAccessibilityLabel("RnGuiTools")
+        statusBarItem.button?.setAccessibilityIdentifier("statusBar.menuButton")
 
         let search = NSMenuItem()
         search.view = searchView

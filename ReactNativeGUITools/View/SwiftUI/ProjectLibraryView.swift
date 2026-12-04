@@ -28,7 +28,7 @@ struct MainWindowView: View {
                         set: { tools.select($0) }
                     )) {
                         ForEach(MainTool.allCases) { option in
-                            Text(option.title).tag(option)
+                            Label(option.title, systemImage: option.symbolName).tag(option)
                         }
                     }
                     .fixedSize()
@@ -131,9 +131,21 @@ struct ProjectLibraryView: View {
             .accessibilityIdentifier("library.addProjectButton")
 
             Menu {
-                Button("Sort by Name") { controller.sort(by: .name) }
-                Button("Sort by Path") { controller.sort(by: .path) }
-                Button("Sort by Version") { controller.sort(by: .versionString) }
+                Button {
+                    controller.sort(by: .name)
+                } label: {
+                    Label("Sort by Name", systemImage: "textformat.abc")
+                }
+                Button {
+                    controller.sort(by: .path)
+                } label: {
+                    Label("Sort by Path", systemImage: "folder")
+                }
+                Button {
+                    controller.sort(by: .versionString)
+                } label: {
+                    Label("Sort by Version", systemImage: "tag")
+                }
             } label: {
                 Label("Sort", systemImage: "arrow.up.arrow.down")
             }
@@ -143,13 +155,20 @@ struct ProjectLibraryView: View {
             .accessibilityIdentifier("library.sortMenuButton")
 
             if let onSelectTool = onSelectTool {
-                Menu("Tools") {
+                Menu {
                     ForEach(MainTool.allCases) { tool in
-                        Button(tool.title) { onSelectTool(tool) }
+                        Button {
+                            onSelectTool(tool)
+                        } label: {
+                            Label(tool.title, systemImage: tool.symbolName)
+                        }
                     }
+                } label: {
+                    Label("Tools", systemImage: "wrench.and.screwdriver")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                .help("Open standalone developer tools")
                 .accessibilityIdentifier("library.toolsMenu")
             }
 
@@ -157,18 +176,30 @@ struct ProjectLibraryView: View {
                 Button {
                     controller.toggleAlwaysOnTop()
                 } label: {
-                    if controller.isAlwaysOnTop {
-                        Label("Always on Top", systemImage: "checkmark")
-                    } else {
-                        Text("Always on Top")
-                    }
+                    Label("Always on Top", systemImage: controller.isAlwaysOnTop ? "checkmark" : "pin")
                 }
                 Divider()
-                Button("Settings…") { controller.openSettings() }
-                Button("GitHub Repository") { controller.openGitHub() }
-                Button("Sponsor") { controller.openSponsor() }
+                Button {
+                    controller.openSettings()
+                } label: {
+                    Label("Settings…", systemImage: "gearshape")
+                }
+                Button {
+                    controller.openGitHub()
+                } label: {
+                    Label("GitHub Repository", systemImage: "chevron.left.forwardslash.chevron.right")
+                }
+                Button {
+                    controller.openSponsor()
+                } label: {
+                    Label("Sponsor", systemImage: "heart")
+                }
                 Divider()
-                Button("Quit RnGuiTools") { controller.quitApp() }
+                Button {
+                    controller.quitApp()
+                } label: {
+                    Label("Quit RnGuiTools", systemImage: "power")
+                }
             } label: {
                 Image(systemName: "ellipsis.circle")
                     .font(.system(size: 15, weight: .medium))

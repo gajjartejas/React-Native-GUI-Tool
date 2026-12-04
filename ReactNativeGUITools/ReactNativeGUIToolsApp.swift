@@ -30,7 +30,11 @@ struct ReactNativeGUIToolsApp: App {
 
             CommandMenu("Tools") {
                 ForEach(MainTool.allCases) { tool in
-                    Button(tool.title) { router.showTool(tool) }
+                    Button {
+                        router.showTool(tool)
+                    } label: {
+                        Label(tool.title, systemImage: tool.symbolName)
+                    }
                 }
             }
 

@@ -33,6 +33,10 @@ enum UIVerification {
         }
         if issue == "67" {
             let status = ProjectListStatusBarMenuController(projectInfos: projects)
+            if Bundle.main.bundlePath.hasSuffix(".app") {
+                precondition(status.statusBarItem.button?.image?.isTemplate == true)
+                precondition(status.statusBarItem.button?.image?.size == NSSize(width: 18, height: 18))
+            }
             status.searchView.onSearch?("Alpha")
             precondition(status.projectInfos.map(\.id) == ["alpha"])
             precondition(manager.get(type: .list).count == 2)
