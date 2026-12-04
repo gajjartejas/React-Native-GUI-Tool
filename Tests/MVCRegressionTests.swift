@@ -324,6 +324,7 @@ private struct MVCRegressionTests {
         try verifyFcmNotificationContract()
         try verifyIapReceiptInspector()
         try verifyCodeEditorDiscoveryAndPersistence(in: directory)
+        try verifyAdbStatusMenuContract()
         try SystemDiagnosticsTests.run(directory: directory)
         print("All MVC regression groups passed.")
     }
@@ -564,6 +565,128 @@ private struct MVCRegressionTests {
             try expect(controller.report == nil && controller.errorMessage == nil, "Reset did not clear inspector state")
         }
         print("PASS: IAP JWS and legacy PKCS#7 decoding, trust checks, tampered/wrong-app rejection, bounds and privacy reset")
+    }
+
+    private static func verifyAdbStatusMenuContract() throws {
+        let adbOutput = """
+        * daemon started successfully
+        List of devices attached
+        R5CT12345AB            device usb:1-1 product:oriole model:Pixel_8 device:oriole transport_id:1
+        192.168.1.42:5555      device product:e1q model:Galaxy_S24 device:e1q transport_id:2
+        adb-XYZ._adb-tls-connect._tcp device model:Pixel_9_Pro transport_id:3
+        emulator-5554          device product:sdk_gphone64_arm64 model:sdk_gphone64_arm64 device:emu64a transport_id:4
+        FA89A1234567           unauthorized usb:1-2 transport_id:5
+        """
+        let parsed = AdbToolPolicy.devices(adbOutput)
+        try expect(parsed.count == 5, "Expected 5 parsed ADB devices, got \(parsed.count)")
+        try expect(parsed[0].transport == .usb && parsed[0].displayName == "Pixel 8" && parsed[0].isOnline, "USB device misparsed")
+        try expect(parsed[1].transport == .wifi && parsed[1].displayName == "Galaxy S24", "IP:port Wi-Fi device misparsed")
+        try expect(parsed[2].transport == .wifi && parsed[2].displayName == "Pixel 9 Pro", "mDNS wireless debugging device misparsed")
+        try expect(parsed[3].transport == .emulator, "Emulator device misparsed")
+        try expect(parsed[4].transport == .usb && !parsed[4].isOnline && parsed[4].state == "unauthorized", "Unauthorized USB device misparsed")
+
+        let diff = AdbToolPolicy.diff(previous: [parsed[0], parsed[1]], current: [parsed[0], parsed[2]])
+        try expect(diff.connected == [parsed[2]], "Diff missed newly connected Wi-Fi device")
+        try expect(diff.disconnected == [parsed[1]], "Diff missed disconnected Wi-Fi device")
+        try expect(diff.stateChanged.isEmpty, "Unexpected state change")
+
+        let reloadPlan = try AdbToolPolicy.quickPlan(action: .reload, device: parsed[0])
+        try expect(reloadPlan.commands.first?.arguments == ["-s", "R5CT12345AB", "shell", "input", "text", "RR"], "Unexpected reload plan")
+        let disconnectPlan = try AdbToolPolicy.quickPlan(action: .disconnect, device: parsed[1])
+        try expect(disconnectPlan.commands.first?.arguments == ["disconnect", "192.168.1.42:5555"], "Unexpected wireless disconnect plan")
+
+        let defaults = MainSettings()
+        try expect(defaults.showAdbStatusMenu && defaults.notifyAdbDeviceChanges, "ADB status menu and notification defaults must be true")
+
+        final class SpyMonitor: AdbDeviceMonitoring {
+            var onSnapshot: ((AdbMonitorSnapshot) -> Void)?
+            var started = false
+            var stopped = false
+            var refreshes = 0
+            func start() { started = true }
+            func stop() { stopped = true }
+            func refreshNow() { refreshes += 1 }
+        }
+        final class SpyNotifier: AdbDeviceNotifying {
+            var changes: [AdbDeviceChangeSet] = []
+            func notify(changeSet: AdbDeviceChangeSet) { changes.append(changeSet) }
+        }
+        final class StubRunner: ToolRunning {
+            var ranPlans: [ToolPlan] = []
+            func run(_ plan: ToolPlan, onOutput: @escaping (Data) -> Void, completion: @escaping (ToolRunResult) -> Void) {
+                ranPlans.append(plan)
+                completion(.init(exitCode: 0, cancelled: false, output: "connected to 192.168.1.99:5555"))
+            }
+            func cancel() {}
+        }
+
+        try MainActor.assumeIsolated {
+            let monitor = SpyMonitor()
+            let notifier = SpyNotifier()
+            let runner = StubRunner()
+            let controller = AdbStatusBarController(
+                monitor: monitor,
+                runnerFactory: { runner },
+                notifier: notifier,
+                installStatusItem: false
+            )
+            try expect(monitor.started, "Monitor did not start when showAdbStatusMenu is true")
+
+            // Initial snapshot should populate without spamming connect notifications.
+            monitor.onSnapshot?(AdbMonitorSnapshot(devices: [parsed[0]], adbAvailable: true, errorMessage: nil))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            try expect(controller.devices == [parsed[0]] && notifier.changes.isEmpty, "Initial snapshot should not emit connect notifications")
+
+            // Subsequent snapshot adding a wireless device should update banner & notify.
+            monitor.onSnapshot?(AdbMonitorSnapshot(devices: [parsed[0], parsed[1]], adbAvailable: true, errorMessage: nil))
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            try expect(controller.devices.count == 2, "Controller did not update devices")
+            try expect(controller.lastEventBanner?.contains("Galaxy S24") == true, "Missing connect banner")
+            try expect(notifier.changes.count == 1 && notifier.changes[0].connected == [parsed[1]], "Notifier did not receive connect event")
+
+            controller.wirelessHostInput = "192.168.1.99:5555"
+            controller.connectWirelessDevice()
+            try expect(runner.ranPlans.last?.commands.first?.arguments == ["connect", "192.168.1.99:5555"], "Wireless connect plan mismatch")
+
+            let qrSession = AdbQrPairingSession.generate()
+            try expect(qrSession.qrPayload.hasPrefix("WIFI:T:ADB;S:studio-") && qrSession.qrPayload.hasSuffix(";;"), "QR payload format mismatch")
+            try expect(QrCodeImageRenderer.makeImage(from: qrSession.qrPayload) != nil, "QR image failed to render")
+            let pairPlan = try AdbToolPolicy.pairPlan(host: "192.168.1.42", port: 37123, password: qrSession.password)
+            try expect(pairPlan.commands.map(\.arguments) == [["start-server"], ["pair", "192.168.1.42:37123", qrSession.password]], "Pair command mismatch")
+
+            final class SpyPairingService: AdbWirelessPairingServing {
+                var onDiscoveredEndpoint: ((String, Int) -> Void)?
+                var onError: ((String) -> Void)?
+                var browsedService: String?
+                var stoppedCount = 0
+                func startBrowsing(serviceName: String) { browsedService = serviceName }
+                func stop() { stoppedCount += 1 }
+            }
+            let pairing = SpyPairingService()
+            let qrController = AdbStatusBarController(
+                monitor: monitor,
+                pairingService: pairing,
+                runnerFactory: { runner },
+                notifier: notifier,
+                installStatusItem: false
+            )
+            qrController.isWirelessConnectExpanded = true
+            qrController.setWirelessMode(.pairQR)
+            try expect(pairing.browsedService == qrController.qrPairingSession?.serviceName && qrController.qrPairingImage != nil && qrController.isPairingListening, "QR pairing session did not start browsing")
+            let expectedPassword = qrController.qrPairingSession?.password ?? ""
+            pairing.onDiscoveredEndpoint?("192.168.1.77", 41234)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            try expect(runner.ranPlans.last?.commands.last?.arguments == ["pair", "192.168.1.77:41234", expectedPassword], "QR discovery did not execute adb pair")
+            try expect(!qrController.isWirelessConnectExpanded && !qrController.isPairingListening && pairing.stoppedCount >= 1, "QR pairing did not clean up after pairing")
+
+            qrController.isWirelessConnectExpanded = true
+            qrController.pairingHostInput = "192.168.1.88:37999"
+            qrController.pairingCodeInput = "123456"
+            qrController.pairWithCode()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            try expect(runner.ranPlans.last?.commands.last?.arguments == ["pair", "192.168.1.88:37999", "123456"], "Pair with code command mismatch")
+        }
+        print("PASS: ADB transport parsing, USB/Wi-Fi connect-disconnect diffing, quick actions, QR pairing, and status controller")
     }
 
     private static func verifyActions(in menu: NSMenu, target: ProjectListMenuController) throws {

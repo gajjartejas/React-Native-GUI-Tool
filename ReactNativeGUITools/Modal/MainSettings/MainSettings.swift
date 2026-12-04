@@ -147,6 +147,16 @@ class MainSettings: Codable, PlistStorable {
     var defaultCodeEditor: PathVersion? = nil
     var defaultXcodePath: PathVersion? = nil
     var defaultAndroidStudio: PathVersion? = nil
+    var showAdbStatusMenu: Bool = true
+    var notifyAdbDeviceChanges: Bool = true
+
+    enum CodingKeys: String, CodingKey {
+        case defaultCodeEditor
+        case defaultXcodePath
+        case defaultAndroidStudio
+        case showAdbStatusMenu
+        case notifyAdbDeviceChanges
+    }
 
     init() {
         if defaultCodeEditor == nil {
@@ -158,6 +168,15 @@ class MainSettings: Codable, PlistStorable {
         if defaultAndroidStudio == nil {
             defaultAndroidStudio = getAndroidStudioPaths().first
         }
+    }
+
+    required init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        defaultCodeEditor = try container.decodeIfPresent(PathVersion.self, forKey: .defaultCodeEditor)
+        defaultXcodePath = try container.decodeIfPresent(PathVersion.self, forKey: .defaultXcodePath)
+        defaultAndroidStudio = try container.decodeIfPresent(PathVersion.self, forKey: .defaultAndroidStudio)
+        showAdbStatusMenu = try container.decodeIfPresent(Bool.self, forKey: .showAdbStatusMenu) ?? true
+        notifyAdbDeviceChanges = try container.decodeIfPresent(Bool.self, forKey: .notifyAdbDeviceChanges) ?? true
     }
 
     func getCodeEditorsaths(in searchDirectories: [String] = MainSettings.defaultApplicationSearchDirectories) -> [PathVersion] {

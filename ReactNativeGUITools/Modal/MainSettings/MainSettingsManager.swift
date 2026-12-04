@@ -43,4 +43,14 @@ class MainSettingsManager {
         mainSettings.defaultAndroidStudio = item
         _ = MainSettings.writeToStorage(mainSettings)
     }
+
+    func setShowAdbStatusMenu(_ enabled: Bool) {
+        mainSettings.showAdbStatusMenu = enabled
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
+
+    func setNotifyAdbDeviceChanges(_ enabled: Bool) {
+        mainSettings.notifyAdbDeviceChanges = enabled
+        _ = MainSettings.writeToStorage(mainSettings)
+    }
 }
